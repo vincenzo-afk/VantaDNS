@@ -96,6 +96,7 @@ public class MainActivity extends Activity {
         root.addView(insightsCard());
         root.addView(resolverCard());
         root.addView(privacyCard());
+        root.addView(strictCard());
         root.addView(shieldCard());
         root.addView(batteryCard());
         root.addView(categoriesCard());
@@ -172,6 +173,23 @@ public class MainActivity extends Activity {
         lp.setMargins(px(4), px(4), px(4), px(4));
         row.addView(t, lp);
         return value;
+    }
+
+    private TextView strictInfo;
+
+    private View strictCard() {
+        LinearLayout c = card("Ad-Strict mode", "Full-tunnel blocking for chosen apps (e.g. games full of ads).");
+        c.addView(switchRow("Ad-Strict", "strict", false,
+                "Chosen apps get every layer: DNS, blocked-IP map, TLS SNI, forced DNS and DoT blocking. "
+                        + "While on, ONLY the chosen apps go through VantaDNS; all other apps lose ad "
+                        + "blocking until you turn it off. Uses more battery than normal mode.",
+                this::restartTunnel));
+        Button pick = actionButton("Choose Ad-Strict apps...");
+        pick.setOnClickListener(v -> pickApps("Ad-Strict apps", "strictApps"));
+        c.addView(pick);
+        strictInfo = label("", 12, MUTED, false);
+        c.addView(strictInfo);
+        return c;
     }
 
     private View shieldCard() {
@@ -567,7 +585,9 @@ public class MainActivity extends Activity {
     }
 
     /** Multi-select of launchable apps; chosen apps skip the tunnel entirely (e.g. banking apps). */
-    private void pickBypassApps() {
+    private void pickBypassApps() { pickApps("Apps that skip the filter", "bypassApps"); }
+
+    private void pickApps(String title, String prefKey) {
         PackageManager pm = getPackageManager();
         List<ResolveInfo> found = pm.queryIntentActivities(
                 new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0);
@@ -578,16 +598,16 @@ public class MainActivity extends Activity {
         }
         String[] labels = byLabel.keySet().toArray(new String[0]);
         String[] pkgs = byLabel.values().toArray(new String[0]);
-        Set<String> chosen = new HashSet<>(prefs().getStringSet("bypassApps", new HashSet<>()));
+        Set<String> chosen = new HashSet<>(prefs().getStringSet(prefKey, new HashSet<>()));
         boolean[] checked = new boolean[pkgs.length];
         for (int i = 0; i < pkgs.length; i++) checked[i] = chosen.contains(pkgs[i]);
         new AlertDialog.Builder(this)
-                .setTitle("Apps that skip the filter")
+                .setTitle(title)
                 .setMultiChoiceItems(labels, checked, (d, i, on) -> {
                     if (on) chosen.add(pkgs[i]); else chosen.remove(pkgs[i]);
                 })
                 .setPositiveButton("Save", (d, w) -> {
-                    prefs().edit().putStringSet("bypassApps", chosen).apply();
+                    prefs().edit().putStringSet(prefKey, chosen).apply();
                     restartTunnel();
                 })
                 .setNegativeButton("Cancel", null)
@@ -705,6 +725,10 @@ public class MainActivity extends Activity {
     }
 
     private void refreshShield() {
+        int n = prefs().getStringSet("strictApps", new HashSet<>()).size();
+        strictInfo.setText(BlockerService.strictActive ? "Active for " + n + " app(s). Other apps are unfiltered."
+                : prefs().getBoolean("strict", false) && n == 0 ? "Choose at least one app to start Ad-Strict."
+                : n + " app(s) chosen. Normal mode protects all apps.");
         decoyText.setText(Decoys.sent.get() == 0 ? "" : String.format("%,d decoys for %,d real lookups (%d%% overhead)",
                 Decoys.sent.get(), Decoys.real.get(), Decoys.overheadPercent()));
         StringBuilder sb = new StringBuilder();
