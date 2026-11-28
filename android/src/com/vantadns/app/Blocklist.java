@@ -175,6 +175,12 @@ final class Blocklist {
         Resolver.clearCache();
     }
 
+    static boolean isUserAllowed(String domain) {
+        Set<String> ua = userAllow;
+        for (int i = 0; i >= 0; i = next(domain, i)) if (ua.contains(i == 0 ? domain : domain.substring(i))) return true;
+        return false;
+    }
+
     static int ruleCount() { return userAllow.size() + userBlock.size(); }
 
     /** Blocks the domain if it or any parent domain is listed, unless allowlisted. */

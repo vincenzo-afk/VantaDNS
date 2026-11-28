@@ -23,7 +23,7 @@ final class Resolver {
             "Cloudflare Family + Quad9, encrypted. Malware, phishing & adult sites blocked."};
 
     static volatile int profile;
-    static volatile boolean plainFallback, bypassGuard = true, prefetch = true;
+    static volatile boolean plainFallback, bypassGuard = true, prefetch = true, uncloak = true;
     static volatile String lastUpstream = "-";
     static final AtomicLong cacheHits = new AtomicLong(), latencySum = new AtomicLong(), resolved = new AtomicLong();
 

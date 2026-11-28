@@ -90,14 +90,20 @@ public class BlockerService extends VpnService implements Runnable {
                 if (t == null) break;
                 tun = t;
                 running = true;
+                VantaWidget.refresh(this);
                 FileInputStream in = new FileInputStream(t.getFileDescriptor());
                 FileOutputStream out = new FileOutputStream(t.getFileDescriptor());
                 StructPollfd pfd = new StructPollfd();
                 pfd.fd = t.getFileDescriptor();
                 pfd.events = (short) OsConstants.POLLIN;
                 StructPollfd[] fds = {pfd};
+                long lastFlush = System.currentTimeMillis();
                 try {
                     while (!stopRequested && !restartRequested) {
+                        if (System.currentTimeMillis() - lastFlush > 30_000) {
+                            Stats.flush(this);
+                            lastFlush = System.currentTimeMillis();
+                        }
                         // Wake at least once a second so stop/restart requests are noticed.
                         if (Os.poll(fds, 1000) <= 0) continue;
                         if ((pfd.revents & (OsConstants.POLLERR | OsConstants.POLLHUP | OsConstants.POLLNVAL)) != 0) break;
@@ -122,6 +128,8 @@ public class BlockerService extends VpnService implements Runnable {
             running = false;
             if (pool != null) pool.shutdownNow();
             closeTun();
+            Stats.flush(this);
+            VantaWidget.refresh(this);
             synchronized (this) { loop = null; }
             if (stopRequested) stopSelf();
         }
@@ -139,20 +147,41 @@ public class BlockerService extends VpnService implements Runnable {
         if (name != null && isBypass(name)) {
             blocked.incrementAndGet();
             QueryLog.add(name, true);
+            Stats.recordBlocked(name);
             write(out, p, ihl, Dns.nxdomain(q));
             return;
         }
         if (name != null && Blocklist.isBlocked(name)) {
             blocked.incrementAndGet();
             QueryLog.add(name, true);
+            Stats.recordBlocked(name);
             write(out, p, ihl, Dns.blockedReply(q));
             return;
         }
-        if (name != null) QueryLog.add(name, false);
         pool.execute(() -> {
             byte[] r = Resolver.resolve(q);
-            if (r != null) write(out, p, ihl, r);
+            if (r == null) return;
+            String cloaked = name == null ? null : cloakedTracker(name, r);
+            if (cloaked != null) {
+                blocked.incrementAndGet();
+                QueryLog.add(name + " → " + cloaked, true);
+                Stats.recordBlocked(cloaked);
+                r = Dns.blockedReply(q);
+            } else if (name != null) {
+                QueryLog.add(name, false);
+            }
+            write(out, p, ihl, r);
         });
+    }
+
+    /**
+     * CNAME uncloaking: a first-party name (metrics.shop.com) can alias a tracker (shop.sc.omtrdc.net).
+     * Returns the blocked target, or null. A user allow rule on the queried name wins.
+     */
+    private static String cloakedTracker(String name, byte[] reply) {
+        if (!Resolver.uncloak || Blocklist.isUserAllowed(name)) return null;
+        for (String target : Dns.cnameTargets(reply)) if (Blocklist.isBlocked(target)) return target;
+        return null;
     }
 
     /**
