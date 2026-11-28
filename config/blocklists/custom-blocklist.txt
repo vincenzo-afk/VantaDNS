@@ -38,3 +38,7 @@
 ||tapjoy.com^
 ||adcolony.com^
 ||mbridge.com^
+
+# First-party ad/tracking servers seen on-device (com.fastexpansion.gogo), 2026-11-28
+||adx.mossturbo.com^
+||tkda.mossturbo.com^
