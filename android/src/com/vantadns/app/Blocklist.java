@@ -29,6 +29,28 @@ final class Blocklist {
             {"cat_social", "Block social media", "social-onlydomains.txt"},
             {"cat_gambling", "Block gambling sites", "gambling-onlydomains.txt"}};
 
+    /**
+     * "Mobile Ads (Aggressive)": in-app ad SDK networks, always blocked whatever the lists or
+     * categories say (only an explicit user allow rule overrides). Suffix match covers subdomains.
+     */
+    static final String[] MOBILE_ADS = {
+            // AdMob / Google Ads
+            "googleads.g.doubleclick.net", "pubads.g.doubleclick.net", "pagead2.googlesyndication.com",
+            "admob.com", "googleadservices.com", "app-measurement.com",
+            // AppLovin
+            "applovin.com", "applvn.com",
+            // Unity Ads / ironSource
+            "unityads.unity3d.com", "ironsrc.com", "supersonicads.com",
+            // Vungle / Liftoff, Chartboost
+            "vungle.com", "liftoff.io", "chartboost.com",
+            // Pangle (ByteDance), Mintegral, InMobi
+            "pangleglobal.com", "pangle.io", "byteoversea.com", "mintegral.com", "inmobi.com",
+            // Smaato / Digital Turbine / AdColony
+            "smaato.com", "digitalturbine.com", "adcolony.com",
+            // Ogury, Fyber, Tapjoy, Moloco
+            "ogury.com", "fyber.com", "tapjoy.com", "moloco.com"};
+    private static final Set<String> MOBILE_ADS_SET = new HashSet<>(Arrays.asList(MOBILE_ADS));
+
     private static volatile long[] hashes = new long[0];
     private static volatile long[] allowed = new long[0];
     private static volatile Set<String> userAllow = new HashSet<>(), userBlock = new HashSet<>();
@@ -58,10 +80,12 @@ final class Blocklist {
             } catch (Exception ignored) { }
         }
         hashes = merged;
+        L.i("blocklist loaded: " + merged.length + " domains (" + extra.size() + " extra list(s) checked)");
     }
 
     /** Re-reads every list after a category was switched on or off; downloads it if needed. */
     static void setCategory(Context ctx, String key, boolean on) throws Exception {
+        L.i("category " + key + " -> " + (on ? "on" : "off"));
         ctx.getSharedPreferences("vanta", 0).edit().putBoolean(key, on).apply();
         if (on && !new File(ctx.getFilesDir(), key + ".gz").exists())
             for (String[] c : CATEGORIES) if (c[0].equals(key)) download(ctx, BASE + c[2], key + ".gz", 50);
@@ -71,6 +95,7 @@ final class Blocklist {
 
     /** Downloads the newest Hagezi Pro++ list (and enabled categories) and merges them in. Returns the new size. */
     static int update(Context ctx) throws Exception {
+        L.i("blocklist update: start");
         download(ctx, BASE + "pro.plus-onlydomains.txt", ONLINE_FILE, 10000);
         SharedPreferences sp = ctx.getSharedPreferences("vanta", 0);
         for (String[] c : CATEGORIES)
@@ -99,16 +124,18 @@ final class Blocklist {
                 lines++;
             }
         }
-        if (lines < minLines) { tmp.delete(); throw new Exception("download looks incomplete"); }
+        if (lines < minLines) { tmp.delete(); L.w("rejected " + file + ": only " + lines + " lines"); throw new Exception("download looks incomplete"); }
         // Hagezi publishes no signatures, so reject updates whose size jumps wildly from the last
         // accepted one: a truncated or tampered list can't silently replace a good one.
         SharedPreferences sp = ctx.getSharedPreferences("vanta", 0);
         int prev = sp.getInt("lines_" + file, 0);
         if (prev > 0 && (lines < prev / 2 || lines > prev * 2)) {
             tmp.delete();
+            L.w("rejected " + file + ": size " + prev + " -> " + lines);
             throw new Exception(String.format("list size changed %,d -> %,d; kept the old one", prev, lines));
         }
         if (!tmp.renameTo(new File(ctx.getFilesDir(), file))) throw new Exception("could not save list");
+        L.i("downloaded " + file + ": " + lines + " domains parsed, swapped in");
         sp.edit().putInt("lines_" + file, lines).apply();
     }
 
@@ -157,6 +184,7 @@ final class Blocklist {
     static String toggleRule(Context ctx, String domain, boolean currentlyBlocked) {
         Set<String> allow = new HashSet<>(userAllow), block = new HashSet<>(userBlock);
         String result;
+        L.i("rule change for " + domain);
         if (allow.remove(domain)) result = "Removed allow rule for " + domain;
         else if (block.remove(domain)) result = "Removed block rule for " + domain;
         else if (currentlyBlocked) { allow.add(domain); result = "Allowed " + domain; }
@@ -184,16 +212,20 @@ final class Blocklist {
     static int ruleCount() { return userAllow.size() + userBlock.size(); }
 
     /** Blocks the domain if it or any parent domain is listed, unless allowlisted. */
-    static boolean isBlocked(String domain) {
+    static boolean isBlocked(String domain) { return why(domain) != null; }
+
+    /** Why a domain is blocked ("mobile-ads", "user rule", "blocklist"), or null if it's allowed. */
+    static String why(String domain) {
         Set<String> ua = userAllow, ub = userBlock;
-        boolean blocked = false;
+        String blocked = null;
         for (int i = 0; i >= 0; i = next(domain, i)) {
             String suffix = i == 0 ? domain : domain.substring(i);
-            if (ua.contains(suffix)) return false;
-            if (ub.contains(suffix)) blocked = true;
+            if (ua.contains(suffix)) { L.d("allowed by user rule (" + suffix + "): " + domain); return null; }
+            if (blocked == null && MOBILE_ADS_SET.contains(suffix)) blocked = "mobile-ads";
+            if (blocked == null && ub.contains(suffix)) blocked = "user rule";
             long h = hash(domain, i);
-            if (Arrays.binarySearch(allowed, h) >= 0) return false;
-            if (!blocked && Arrays.binarySearch(hashes, h) >= 0) blocked = true;
+            if (Arrays.binarySearch(allowed, h) >= 0) return null;
+            if (blocked == null && Arrays.binarySearch(hashes, h) >= 0) blocked = "blocklist";
         }
         return blocked;
     }
