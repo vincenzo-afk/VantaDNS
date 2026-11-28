@@ -45,7 +45,7 @@ public class MainActivity extends Activity {
     private final Button[] profileButtons = new Button[Resolver.PROFILES.length];
     private Button updateBtn, speedBtn, logFilter;
     private LinearLayout logBox, companyBox;
-    private TextView insightText;
+    private TextView insightText, decoyText, alertsText, ecoText;
     private long logVersion = -1;
     private boolean blockedOnly;
     private final Handler ui = new Handler();
@@ -61,6 +61,10 @@ public class MainActivity extends Activity {
         Resolver.bypassGuard = sp.getBoolean("guard", true);
         Resolver.prefetch = sp.getBoolean("prefetch", true);
         Resolver.uncloak = sp.getBoolean("uncloak", true);
+        Decoys.enabled = sp.getBoolean("decoys", true);
+        TunnelDetector.enabled = sp.getBoolean("tunnel", true);
+        TunnelDetector.block = sp.getBoolean("tunnelBlock", false);
+        Power.setForcedEco(sp.getBoolean("eco", false));
     }
 
     @Override
@@ -92,6 +96,8 @@ public class MainActivity extends Activity {
         root.addView(insightsCard());
         root.addView(resolverCard());
         root.addView(privacyCard());
+        root.addView(shieldCard());
+        root.addView(batteryCard());
         root.addView(categoriesCard());
         root.addView(blocklistCard());
         root.addView(logCard());
@@ -166,6 +172,34 @@ public class MainActivity extends Activity {
         lp.setMargins(px(4), px(4), px(4), px(4));
         row.addView(t, lp);
         return value;
+    }
+
+    private View shieldCard() {
+        LinearLayout c = card("Anti-profiling & leak detection", null);
+        c.addView(switchRow("Decoy queries", "decoys", true,
+                "Mixes ~15% fake lookups for popular sites into your real ones, so your resolver "
+                        + "can't build an accurate profile of what you use. Sent only alongside real lookups.", null));
+        decoyText = label("", 12, DIM, false);
+        c.addView(decoyText);
+        c.addView(switchRow("Detect DNS data leaks", "tunnel", true,
+                "Flags apps smuggling data out through DNS (long random subdomains, floods of lookups).", null));
+        c.addView(switchRow("Block suspected leaks", "tunnelBlock", false,
+                "Off: alert only. On: also block the lookup. Rarely, security apps look like this.", null));
+        alertsText = label("", 12, MUTED, false);
+        alertsText.setPadding(0, px(6), 0, 0);
+        c.addView(alertsText);
+        return c;
+    }
+
+    private View batteryCard() {
+        LinearLayout c = card("Battery & heat", null);
+        c.addView(switchRow("Always use eco mode", "eco", false,
+                "Eco turns off decoys, prefetch and parallel requests. It switches on by itself with "
+                        + "battery saver, low battery or a hot phone. If the phone gets critically hot, "
+                        + "protection pauses and resumes once it cools.", null));
+        ecoText = label("", 12, MUTED, false);
+        c.addView(ecoText);
+        return c;
     }
 
     private View insightsCard() {
@@ -630,7 +664,10 @@ public class MainActivity extends Activity {
         powerIcon.setColor(on ? GREEN : MUTED);
         powerLabel.setText(on ? "Protected" : "Not protected");
         powerLabel.setTextColor(on ? GREEN : TEXT);
-        status.setText(on ? "Ads, trackers & threats blocked in every app" : "Tap the button to start");
+        String eco = Power.reason();
+        status.setText(BlockerService.thermalPaused ? "Paused while the phone cools down"
+                : on ? "Ads, trackers & threats blocked in every app" + (eco != null ? "  \u2022  eco (" + eco + ")" : "")
+                : "Tap the button to start");
 
         long t = BlockerService.total.get(), bl = BlockerService.blocked.get();
         long n = Resolver.resolved.get(), hits = Resolver.cacheHits.get();
@@ -653,6 +690,24 @@ public class MainActivity extends Activity {
                 upd == 0 ? "built-in" : DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(new Date(upd))));
         refreshLog();
         refreshInsights();
+        refreshShield();
+    }
+
+    private void refreshShield() {
+        decoyText.setText(Decoys.sent.get() == 0 ? "" : String.format("%,d decoys for %,d real lookups (%d%% overhead)",
+                Decoys.sent.get(), Decoys.real.get(), Decoys.overheadPercent()));
+        StringBuilder sb = new StringBuilder();
+        for (TunnelDetector.Alert a : TunnelDetector.alerts()) {
+            if (sb.length() > 0) sb.append("\n");
+            sb.append("\u26A0 ").append(a.domain).append(a.app != null ? " (" + a.app + ")" : "")
+                    .append(": ").append(a.reason);
+            if (sb.length() > 600) break;
+        }
+        alertsText.setText(sb.length() == 0 ? "No suspicious DNS activity seen." : sb);
+        alertsText.setTextColor(sb.length() == 0 ? MUTED : Color.parseColor("#F59E0B"));
+        String why = Power.reason();
+        ecoText.setText(BlockerService.thermalPaused ? "Paused: phone is very hot. Resumes when cool."
+                : why != null ? "Eco mode active (" + why + ")." : "Normal mode.");
     }
 
     private long insightVersion = -1;
