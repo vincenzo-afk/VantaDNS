@@ -58,6 +58,51 @@ final class Dns {
         }
     }
 
+    /**
+     * CNAME targets in a reply's answer section, e.g. metrics.bank.com -> bank.sc.omtrdc.net.
+     * Used to catch trackers cloaked behind first-party names.
+     */
+    static java.util.List<String> cnameTargets(byte[] r) {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        try {
+            int an = ((r[6] & 0xff) << 8) | (r[7] & 0xff);
+            int i = questionEnd(r);
+            if (i < 0) return out;
+            for (int k = 0; k < an; k++) {
+                i = skipName(r, i);
+                int type = ((r[i] & 0xff) << 8) | (r[i + 1] & 0xff);
+                int rdlen = ((r[i + 8] & 0xff) << 8) | (r[i + 9] & 0xff);
+                if (type == 5) {
+                    String t = readName(r, i + 10);
+                    if (t != null) out.add(t);
+                }
+                i += 10 + rdlen;
+            }
+        } catch (ArrayIndexOutOfBoundsException ignored) {
+        }
+        return out;
+    }
+
+    private static int skipName(byte[] r, int i) {
+        while ((r[i] & 0xc0) == 0 && r[i] != 0) i += (r[i] & 0xff) + 1;
+        return i + ((r[i] & 0xc0) != 0 ? 2 : 1);
+    }
+
+    /** Decodes a possibly compressed name; null on loops or garbage. */
+    private static String readName(byte[] r, int i) {
+        StringBuilder sb = new StringBuilder();
+        for (int jumps = 0; jumps < 16; ) {
+            int n = r[i] & 0xff;
+            if (n == 0) return sb.length() == 0 ? null : sb.toString().toLowerCase();
+            if ((n & 0xc0) == 0xc0) { i = ((n & 0x3f) << 8) | (r[i + 1] & 0xff); jumps++; continue; }
+            if (n > 63) return null;
+            if (sb.length() > 0) sb.append('.');
+            for (int k = 1; k <= n; k++) sb.append((char) (r[i + k] & 0xff));
+            i += n + 1;
+        }
+        return null;
+    }
+
     /** NXDOMAIN reply echoing the question. */
     static byte[] nxdomain(byte[] q) {
         int end = questionEnd(q);
