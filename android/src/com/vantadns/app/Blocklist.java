@@ -100,7 +100,16 @@ final class Blocklist {
             }
         }
         if (lines < minLines) { tmp.delete(); throw new Exception("download looks incomplete"); }
+        // Hagezi publishes no signatures, so reject updates whose size jumps wildly from the last
+        // accepted one: a truncated or tampered list can't silently replace a good one.
+        SharedPreferences sp = ctx.getSharedPreferences("vanta", 0);
+        int prev = sp.getInt("lines_" + file, 0);
+        if (prev > 0 && (lines < prev / 2 || lines > prev * 2)) {
+            tmp.delete();
+            throw new Exception(String.format("list size changed %,d -> %,d; kept the old one", prev, lines));
+        }
         if (!tmp.renameTo(new File(ctx.getFilesDir(), file))) throw new Exception("could not save list");
+        sp.edit().putInt("lines_" + file, lines).apply();
     }
 
     private static long[] read(InputStream src, boolean gz) throws Exception {
