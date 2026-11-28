@@ -99,6 +99,8 @@ public class BlockerService extends VpnService implements Runnable, Power.Listen
     @Override
     public void run() {
         try {
+            L.refresh();
+            L.i("service start");
             MainActivity.applyPrefs(this);
             Blocklist.load(this);
             Resolver.init();
@@ -117,6 +119,7 @@ public class BlockerService extends VpnService implements Runnable, Power.Listen
                 if (t == null) break;
                 tun = t;
                 running = true;
+                L.i("tunnel established (eco=" + Power.eco() + ")");
                 VantaWidget.refresh(this);
                 pump(t, buf);
                 running = false;
@@ -136,6 +139,7 @@ public class BlockerService extends VpnService implements Runnable, Power.Listen
             closeQuietly(wakeWrite);
             Stats.flush(this);
             VantaWidget.refresh(this);
+            L.i("service stopped");
             synchronized (this) { loop = null; }
             if (stopRequested) stopSelf();
         }
@@ -188,10 +192,12 @@ public class BlockerService extends VpnService implements Runnable, Power.Listen
     @Override
     public void onPowerChanged() {
         if (!thermalPaused && Power.critical()) {
+            L.w("critical temperature: pausing protection");
             thermalPaused = true;
             notifyHot(true);
             wake();
         } else if (thermalPaused && Power.cooled()) {
+            L.i("cooled down: resuming protection");
             synchronized (this) { thermalPaused = false; notifyAll(); }
             notifyHot(false);
         }
@@ -212,12 +218,15 @@ public class BlockerService extends VpnService implements Runnable, Power.Listen
             block(out, p, ihl, q, name, name, Dns.nxdomain(q));
             return;
         }
-        if (name != null && Blocklist.isBlocked(name)) {
+        String why = name == null ? null : Blocklist.why(name);
+        if (why != null) {
+            L.d("blocked (" + why + "): " + name);
             block(out, p, ihl, q, name, name, Dns.blockedReply(q));
             return;
         }
         String tunnel = name == null ? null : TunnelDetector.check(name);
         if (tunnel != null) {
+            L.w("leak suspected: " + name + " (" + tunnel + ")" + (TunnelDetector.block ? " -> blocked" : ""));
             byte[] pkt = p;
             pool.execute(() -> onTunnelSuspected(pkt, ihl, name, tunnel));
             if (TunnelDetector.block) {
@@ -236,6 +245,7 @@ public class BlockerService extends VpnService implements Runnable, Power.Listen
                 r = Dns.blockedReply(q);
             } else if (name != null) {
                 QueryLog.add(name, false);
+                L.d("resolved: " + name);
             }
             write(out, p, ihl, r);
         });
@@ -322,8 +332,15 @@ public class BlockerService extends VpnService implements Runnable, Power.Listen
      * Returns the blocked target, or null. A user allow rule on the queried name wins.
      */
     private static String cloakedTracker(String name, byte[] reply) {
-        if (!Resolver.uncloak || Blocklist.isUserAllowed(name)) return null;
-        for (String target : Dns.cnameTargets(reply)) if (Blocklist.isBlocked(target)) return target;
+        if (!Resolver.uncloak) return null;
+        java.util.List<String> chain = Dns.cnameTargets(reply);
+        if (chain.isEmpty()) return null;
+        if (Blocklist.isUserAllowed(name)) { L.d("cname chain ignored, user allowed: " + name); return null; }
+        for (String target : chain) {
+            String why = Blocklist.why(target);
+            if (why != null) { L.d("cname blocked (" + why + "): " + name + " -> " + target); return target; }
+        }
+        L.d("cname chain clean: " + name + " -> " + chain);
         return null;
     }
 
