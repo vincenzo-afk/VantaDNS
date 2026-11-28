@@ -9,13 +9,27 @@ EXE=""; [[ -f "$BT/aapt2.exe" ]] && EXE=".exe"
 BAT=""; [[ -f "$BT/d8.bat" ]] && BAT=".bat"
 
 rm -rf build && mkdir -p build/classes build/dex build/gen
+
+# Native tunnel for Ad-Strict mode (hev-socks5-tunnel, git submodule). Rebuilt only when missing.
+NDK="${ANDROID_NDK_HOME:-$(ls -d "$SDK"/ndk/* | tail -1)}"
+if [[ ! -f build-native/libs/arm64-v8a/libhev-socks5-tunnel.so ]]; then
+  python -I tools/prepare_native.py
+  H=build-native/src/hev-socks5-tunnel
+  NDKBUILD="$NDK/ndk-build"; [[ -f "$NDK/ndk-build.cmd" ]] && NDKBUILD="cmd //c $(cygpath -w "$NDK")\\ndk-build.cmd"
+  $NDKBUILD NDK_PROJECT_PATH=. APP_BUILD_SCRIPT=$H/Android.mk NDK_APPLICATION_MK=$H/Application.mk \
+    "APP_ABI=arm64-v8a armeabi-v7a" APP_PLATFORM=android-26 \
+    "APP_CFLAGS=-O2 -DPKGNAME=com/vantadns/app -DCLSNAME=TunnelNative" \
+    NDK_OUT=build-native/obj NDK_LIBS_OUT=build-native/libs -j8 >/dev/null
+fi
 python -I tools/build_blocklist.py
 "$BT/aapt2$EXE" compile --dir res -o build/res.zip
 "$BT/aapt2$EXE" link -I "$JAR" --manifest AndroidManifest.xml -A assets --java build/gen -o build/base.apk build/res.zip
 javac -encoding UTF-8 --release 11 -classpath "$JAR" -d build/classes $(find src build/gen -name '*.java')
 "$BT/d8$BAT" --release --min-api 26 --lib "$JAR" --output build/dex $(find build/classes -name '*.class')
 (cd build/dex && jar uf ../base.apk classes.dex)
-"$BT/zipalign$EXE" -f 4 build/base.apk build/aligned.apk
+mkdir -p build/apklib/lib && cp -r build-native/libs/* build/apklib/lib/
+(cd build/apklib && jar uf ../base.apk lib)
+"$BT/zipalign$EXE" -f -p 4 build/base.apk build/aligned.apk
 KS="${KEYSTORE:-$HOME/.android/debug.keystore}"
 "$BT/apksigner$BAT" sign --ks "$KS" --ks-pass "pass:${KS_PASS:-android}" --out build/VantaDNS.apk build/aligned.apk
 ls -la build/VantaDNS.apk
