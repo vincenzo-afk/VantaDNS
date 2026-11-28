@@ -183,13 +183,32 @@ public class MainActivity extends Activity {
                 "Chosen apps get every layer: DNS, blocked-IP map, TLS SNI, forced DNS and DoT blocking. "
                         + "While on, ONLY the chosen apps go through VantaDNS; all other apps lose ad "
                         + "blocking until you turn it off. Uses more battery than normal mode.",
-                this::restartTunnel));
+                this::confirmStrict));
         Button pick = actionButton("Choose Ad-Strict apps...");
         pick.setOnClickListener(v -> pickApps("Ad-Strict apps", "strictApps"));
         c.addView(pick);
         strictInfo = label("", 12, MUTED, false);
         c.addView(strictInfo);
         return c;
+    }
+
+    /** Turning Ad-Strict on must be confirmed: it removes protection from every other app. */
+    private void confirmStrict() {
+        if (!prefs().getBoolean("strict", false)) { restartTunnel(); return; }
+        android.text.SpannableString title = new android.text.SpannableString("Turn on Ad-Strict?");
+        title.setSpan(new android.text.style.ForegroundColorSpan(Color.parseColor("#EF4444")), 0, title.length(), 0);
+        new AlertDialog.Builder(this)
+                .setTitle(title)
+                .setMessage("Warning: Ad-Strict filters only selected apps. All other apps will temporarily "
+                        + "lose ad blocking. Some apps also stitch ads directly into video streams, which "
+                        + "cannot be blocked without breaking the app.")
+                .setCancelable(false)
+                .setPositiveButton("Turn on", (d, w) -> restartTunnel())
+                .setNegativeButton("Cancel", (d, w) -> {
+                    prefs().edit().putBoolean("strict", false).apply();
+                    recreate(); // redraw the switch as off
+                })
+                .show();
     }
 
     private View shieldCard() {
