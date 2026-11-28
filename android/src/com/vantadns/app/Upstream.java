@@ -19,6 +19,8 @@ import javax.net.ssl.SSLSocketFactory;
 /** A DNS resolver reachable over DNS-over-HTTPS, DNS-over-TLS or plain UDP. */
 abstract class Upstream {
     final String name;
+    /** Smoothed latency in ms; the resolver asks the fastest upstream first. */
+    volatile long ewmaMs = 100;
 
     Upstream(String name) { this.name = name; }
 
