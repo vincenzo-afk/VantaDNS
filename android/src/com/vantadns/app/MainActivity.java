@@ -292,9 +292,11 @@ public class MainActivity extends Activity {
                 || k.equals("updated") || k.equals("on"));
     }
 
+    private static final int BACKUP_VERSION = 1, MAX_RULES = 10_000, MAX_BACKUP_CHARS = 2_000_000;
+
     private void backup(android.net.Uri uri) throws Exception {
         org.json.JSONObject root = new org.json.JSONObject();
-        root.put("app", "VantaDNS").put("version", 1);
+        root.put("app", "VantaDNS").put("version", BACKUP_VERSION);
         org.json.JSONObject settings = new org.json.JSONObject();
         for (java.util.Map.Entry<String, ?> e : prefs().getAll().entrySet()) {
             if (!backupKey(e.getKey())) continue;
@@ -311,10 +313,17 @@ public class MainActivity extends Activity {
         StringBuilder sb = new StringBuilder();
         try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(
                 getContentResolver().openInputStream(uri), "UTF-8"))) {
-            for (String line; (line = r.readLine()) != null; ) sb.append(line);
+            char[] buf = new char[8192];
+            for (int n; (n = r.read(buf)) > 0; ) {
+                sb.append(buf, 0, n);
+                if (sb.length() > MAX_BACKUP_CHARS) throw new Exception("file too large");
+            }
         }
         org.json.JSONObject root = new org.json.JSONObject(sb.toString());
         if (!"VantaDNS".equals(root.optString("app"))) throw new Exception("not a VantaDNS backup");
+        int version = root.optInt("version", -1);
+        if (version < 1 || version > BACKUP_VERSION)
+            throw new Exception("unsupported backup version " + version);
         org.json.JSONObject settings = root.getJSONObject("settings");
         SharedPreferences.Editor ed = prefs().edit();
         for (java.util.Iterator<String> it = settings.keys(); it.hasNext(); ) {
@@ -328,11 +337,13 @@ public class MainActivity extends Activity {
             else if (v instanceof org.json.JSONArray) {
                 Set<String> set = new HashSet<>();
                 org.json.JSONArray a = (org.json.JSONArray) v;
+                if (a.length() > MAX_RULES) throw new Exception(k + " has " + a.length() + " entries (max " + MAX_RULES + ")");
                 for (int i = 0; i < a.length(); i++) set.add(a.getString(i));
                 ed.putStringSet(k, set);
             }
         }
         ed.commit();
+        L.i("settings restored (" + settings.length() + " keys)");
         applyPrefs(this);
         Blocklist.loadRules(this);
         Resolver.clearCache();
