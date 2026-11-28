@@ -44,14 +44,32 @@ public class VantaWidget extends AppWidgetProvider {
         AppWidgetManager mgr = AppWidgetManager.getInstance(ctx);
         int[] ids = mgr.getAppWidgetIds(new ComponentName(ctx, VantaWidget.class));
         if (ids.length == 0) return;
-        boolean on = BlockerService.running;
+        boolean on = BlockerService.running, hot = BlockerService.thermalPaused;
+        String eco = Power.reason();
         RemoteViews v = new RemoteViews(ctx.getPackageName(), R.layout.widget);
-        v.setTextViewText(R.id.w_state, on ? "Protected" : "Off");
-        v.setTextColor(R.id.w_state, on ? 0xFF22C55E : 0xFF8B97AD);
-        v.setTextViewText(R.id.w_count, String.format("%,d blocked this week", Stats.weekBlocked(ctx)));
+        String state = hot ? "●  PAUSED · PHONE HOT" : !on ? "●  OFF"
+                : eco != null ? "●  PROTECTED · ECO" : "●  PROTECTED";
+        v.setTextViewText(R.id.w_state, state);
+        v.setTextColor(R.id.w_state, hot ? 0xFFF59E0B : on ? 0xFF22C55E : 0xFF8B97AD);
+        v.setTextViewText(R.id.w_count, String.format("%,d", Stats.todayBlocked(ctx)));
+        String top = Stats.topCompany(ctx);
+        v.setTextViewText(R.id.w_sub, "blocked today · " + compact(Stats.weekBlocked(ctx)) + " this week"
+                + (top != null ? " · top: " + top : ""));
+        v.setTextViewText(R.id.w_toggle, on || hot ? "ON" : "OFF");
+        v.setTextColor(R.id.w_toggle, on ? 0xFF22C55E : 0xFFF1F5F9);
+        v.setInt(R.id.w_toggle, "setBackgroundResource", on ? R.drawable.widget_btn_on : R.drawable.widget_btn_off);
         Intent toggle = new Intent(ctx, VantaWidget.class).setAction(ACTION_TOGGLE);
-        v.setOnClickPendingIntent(R.id.w_root, PendingIntent.getBroadcast(ctx, 0, toggle,
+        v.setOnClickPendingIntent(R.id.w_toggle, PendingIntent.getBroadcast(ctx, 0, toggle,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
+        v.setOnClickPendingIntent(R.id.w_root, PendingIntent.getActivity(ctx, 1,
+                new Intent(ctx, MainActivity.class), PendingIntent.FLAG_IMMUTABLE));
         mgr.updateAppWidget(ids, v);
+    }
+
+    /** 8100 -> "8.1k". */
+    private static String compact(long n) {
+        if (n >= 1_000_000) return String.format("%.1fM", n / 1e6);
+        if (n >= 1_000) return String.format("%.1fk", n / 1e3);
+        return Long.toString(n);
     }
 }

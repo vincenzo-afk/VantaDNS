@@ -6,32 +6,56 @@
     android:background="@drawable/widget_bg"
     android:gravity="center_vertical"
     android:orientation="horizontal"
-    android:padding="12dp">
-
-    <ImageView
-        android:layout_width="40dp"
-        android:layout_height="40dp"
-        android:src="@drawable/ic" />
+    android:paddingStart="16dp"
+    android:paddingTop="12dp"
+    android:paddingEnd="12dp"
+    android:paddingBottom="12dp">
 
     <LinearLayout
-        android:layout_width="wrap_content"
+        android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginStart="12dp"
+        android:layout_weight="1"
         android:orientation="vertical">
 
         <TextView
             android:id="@+id/w_state"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:drawablePadding="6dp"
             android:text="VantaDNS"
-            android:textSize="16sp"
+            android:textColor="#8B97AD"
+            android:textSize="12sp"
             android:textStyle="bold" />
 
         <TextView
             android:id="@+id/w_count"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:text="0"
+            android:textColor="#F1F5F9"
+            android:textSize="26sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/w_sub"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="blocked today"
             android:textColor="#8B97AD"
             android:textSize="12sp" />
     </LinearLayout>
+
+    <TextView
+        android:id="@+id/w_toggle"
+        android:layout_width="64dp"
+        android:layout_height="64dp"
+        android:background="@drawable/widget_btn_off"
+        android:gravity="center"
+        android:text="OFF"
+        android:textColor="#F1F5F9"
+        android:textSize="13sp"
+        android:textStyle="bold" />
 </LinearLayout>
