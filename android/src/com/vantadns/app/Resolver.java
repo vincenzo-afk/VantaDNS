@@ -62,6 +62,7 @@ final class Resolver {
 
     /** Opens TLS connections to the active upstreams ahead of time so the first lookups are fast. */
     static void warmUp() {
+        if (Power.eco()) return;
         racers.execute(() -> {
             try {
                 init();
@@ -87,7 +88,7 @@ final class Resolver {
             }
             sb.append(String.format("%-20s %s%n", u.name, best == Long.MAX_VALUE ? "unreachable" : best + " ms"));
         }
-        return sb.append("Each mode races its two resolvers and uses the faster answer.").toString();
+        return sb.append("The fastest resolver is asked first; the backup only if it is slow.").toString();
     }
 
     /** A random-ID query for example.com, used for warm-up and timing. */
@@ -110,7 +111,7 @@ final class Resolver {
                     if (exp[0] > now) {
                         cacheHits.incrementAndGet();
                         // Prefetch: refresh popular entries in the last quarter of their TTL.
-                        if (prefetch && exp[0] - now < exp[1] / 4 && refreshing.add(key)) {
+                        if (prefetch && !Power.eco() && exp[0] - now < exp[1] / 4 && refreshing.add(key)) {
                             byte[] copy = q.clone();
                             racers.execute(() -> {
                                 try { fetch(key, copy); } finally { refreshing.remove(key); }
@@ -123,6 +124,7 @@ final class Resolver {
             }
         }
         byte[] r = fetch(key, q);
+        Decoys.onRealQuery();
         // Serve-stale: if every upstream failed, an old answer beats a broken page.
         return r != null ? r : stale != null ? withId(stale, q) : null;
     }
@@ -151,31 +153,64 @@ final class Resolver {
         return r;
     }
 
-    /** Sends the query to every upstream at once and returns the first valid reply. */
+    /** Fire-and-forget decoy through the fastest upstream; never cached, logged or counted. */
+    static void sendDecoy(byte[] q) {
+        Upstream[][] ups = upstreams;
+        if (ups == null) return;
+        Upstream u = fastest(ups[profile])[0];
+        racers.execute(() -> { try { u.query(q); } catch (Exception ignored) { } });
+    }
+
+    /** Upstreams ordered by smoothed latency, fastest first. */
+    private static Upstream[] fastest(Upstream[] ups) {
+        Upstream[] o = ups.clone();
+        java.util.Arrays.sort(o, (a, b) -> Long.compare(a.ewmaMs, b.ewmaMs));
+        return o;
+    }
+
+    /**
+     * Hedged request: ask the fastest upstream first and only bring in the next one if it fails or
+     * hasn't answered within the hedge delay. Usually one request instead of two, which saves
+     * radio time and battery while keeping latency close to a full race.
+     */
     private static byte[] race(Upstream[] ups, byte[] q) {
+        Upstream[] order = fastest(ups);
+        long hedgeMs = Power.eco() ? 1000 : 250;
         LinkedBlockingQueue<Object> done = new LinkedBlockingQueue<>();
-        for (Upstream u : ups) {
-            racers.execute(() -> {
-                try {
-                    byte[] r = u.query(q);
-                    if (r.length >= 12 && r[0] == q[0] && r[1] == q[1]) {
-                        lastUpstream = u.name;
-                        done.add(r);
-                        return;
-                    }
-                } catch (Exception ignored) {
-                }
-                done.add(Boolean.FALSE);
-            });
-        }
+        int started = 0, finished = 0;
+        long deadline = System.currentTimeMillis() + 4000;
         try {
-            for (int i = 0; i < ups.length; i++) {
-                Object o = done.poll(4, TimeUnit.SECONDS);
-                if (o == null) return null;
+            launch(order[started++], q, done);
+            while (finished < started) {
+                long wait = started < order.length ? hedgeMs : deadline - System.currentTimeMillis();
+                if (wait <= 0) return null;
+                Object o = done.poll(wait, TimeUnit.MILLISECONDS);
                 if (o instanceof byte[]) return (byte[]) o;
+                if (o != null) finished++;
+                if (started < order.length && (o == null || finished == started)) launch(order[started++], q, done);
+                else if (o == null) return null;
             }
         } catch (InterruptedException ignored) {
         }
         return null;
+    }
+
+    private static void launch(Upstream u, byte[] q, LinkedBlockingQueue<Object> done) {
+        racers.execute(() -> {
+            long t0 = System.nanoTime();
+            try {
+                byte[] r = u.query(q);
+                if (r.length >= 12 && r[0] == q[0] && r[1] == q[1]) {
+                    long ms = (System.nanoTime() - t0) / 1_000_000;
+                    u.ewmaMs = (u.ewmaMs * 7 + ms) / 8;
+                    lastUpstream = u.name;
+                    done.add(r);
+                    return;
+                }
+            } catch (Exception ignored) {
+            }
+            u.ewmaMs = Math.min(10_000, u.ewmaMs * 2 + 100); // penalise failures
+            done.add(Boolean.FALSE);
+        });
     }
 }
