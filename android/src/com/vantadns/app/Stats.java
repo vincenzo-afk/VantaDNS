@@ -90,6 +90,9 @@ final class Stats {
         SharedPreferences.Editor ed = sp.edit();
         String month = monthKey();
         long mo = month.equals(sp.getString("mo_key", "")) ? sp.getLong("mo_blocked", 0) : 0;
+        String day = dayKey();
+        long today = day.equals(sp.getString("day_key", "")) ? sp.getLong("day_blocked", 0) : 0;
+        ed.putString("day_key", day).putLong("day_blocked", today + n);
         if (sp.getLong("wk_start", 0) == 0) ed.putLong("wk_start", System.currentTimeMillis());
         if (n == 0 && add.isEmpty()) { ed.apply(); return; }
         Map<String, Long> co = parse(sp.getString("wk_companies", ""));
@@ -102,6 +105,19 @@ final class Stats {
 
     static long weekBlocked(Context ctx) {
         return ctx.getSharedPreferences("vanta", 0).getLong("wk_blocked", 0) + pending.get();
+    }
+
+    private static String dayKey() { return new SimpleDateFormat("yyyyMMdd", Locale.US).format(new Date()); }
+
+    static long todayBlocked(Context ctx) {
+        SharedPreferences sp = ctx.getSharedPreferences("vanta", 0);
+        long stored = dayKey().equals(sp.getString("day_key", "")) ? sp.getLong("day_blocked", 0) : 0;
+        return stored + pending.get();
+    }
+
+    static String topCompany(Context ctx) {
+        List<Map.Entry<String, Long>> co = weekCompanies(ctx);
+        return co.isEmpty() ? null : co.get(0).getKey();
     }
 
     static long monthBlocked(Context ctx) {
