@@ -58,6 +58,7 @@ final class Resolver {
 
     static void clearCache() {
         synchronized (cache) { cache.clear(); expiry.clear(); }
+        L.i("cache flushed");
     }
 
     /** Opens TLS connections to the active upstreams ahead of time so the first lookups are fast. */
@@ -67,7 +68,9 @@ final class Resolver {
             try {
                 init();
                 for (Upstream u : upstreams[profile]) racers.execute(() -> {
-                    try { u.query(probe()); } catch (Exception ignored) { }
+                    long t0 = System.nanoTime();
+                    try { u.query(probe()); L.i("warm-up done: " + u.name + " " + (System.nanoTime() - t0) / 1_000_000 + " ms"); }
+                    catch (Exception e) { L.w("warm-up failed: " + u.name + ": " + e); }
                 });
             } catch (Exception ignored) { }
         });
@@ -110,6 +113,7 @@ final class Resolver {
                 if (hit != null && exp != null) {
                     if (exp[0] > now) {
                         cacheHits.incrementAndGet();
+                        L.d("cache hit: " + key.length() + "B key, " + (exp[0] - now) / 1000 + "s left");
                         // Prefetch: refresh popular entries in the last quarter of their TTL.
                         if (prefetch && !Power.eco() && exp[0] - now < exp[1] / 4 && refreshing.add(key)) {
                             byte[] copy = q.clone();
@@ -126,6 +130,8 @@ final class Resolver {
         byte[] r = fetch(key, q);
         Decoys.onRealQuery();
         // Serve-stale: if every upstream failed, an old answer beats a broken page.
+        if (r == null && stale != null) L.i("all upstreams failed: stale answer served");
+        if (r == null && stale == null) L.w("all upstreams failed, nothing cached");
         return r != null ? r : stale != null ? withId(stale, q) : null;
     }
 
@@ -158,6 +164,7 @@ final class Resolver {
         Upstream[][] ups = upstreams;
         if (ups == null) return;
         Upstream u = fastest(ups[profile])[0];
+        L.d("decoy sent via " + u.name);
         racers.execute(() -> { try { u.query(q); } catch (Exception ignored) { } });
     }
 
@@ -203,6 +210,7 @@ final class Resolver {
                 if (r.length >= 12 && r[0] == q[0] && r[1] == q[1]) {
                     long ms = (System.nanoTime() - t0) / 1_000_000;
                     u.ewmaMs = (u.ewmaMs * 7 + ms) / 8;
+                    L.d("upstream " + u.name + " answered in " + ms + " ms (avg " + u.ewmaMs + ")");
                     lastUpstream = u.name;
                     done.add(r);
                     return;
@@ -210,6 +218,7 @@ final class Resolver {
             } catch (Exception ignored) {
             }
             u.ewmaMs = Math.min(10_000, u.ewmaMs * 2 + 100); // penalise failures
+            L.w("upstream " + u.name + " failed, avg now " + u.ewmaMs + " ms");
             done.add(Boolean.FALSE);
         });
     }

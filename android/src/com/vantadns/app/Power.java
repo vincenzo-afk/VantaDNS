@@ -81,6 +81,8 @@ final class Power {
     }
 
     private static void notifyListener() {
+        L.i("power state: thermal=" + thermal + " powerSave=" + powerSave + " batteryLow=" + batteryLow
+                + " forcedEco=" + forcedEco + " -> eco=" + eco() + " critical=" + critical());
         Listener l = listener;
         if (l != null) l.onPowerChanged();
     }
