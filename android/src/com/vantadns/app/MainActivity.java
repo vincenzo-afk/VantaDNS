@@ -44,7 +44,8 @@ public class MainActivity extends Activity {
     private TextView statBlocked, statTotal, statCache, statSpeed;
     private final Button[] profileButtons = new Button[Resolver.PROFILES.length];
     private Button updateBtn, speedBtn, logFilter;
-    private LinearLayout logBox;
+    private LinearLayout logBox, companyBox;
+    private TextView insightText;
     private long logVersion = -1;
     private boolean blockedOnly;
     private final Handler ui = new Handler();
@@ -59,6 +60,7 @@ public class MainActivity extends Activity {
         Resolver.plainFallback = sp.getBoolean("plain", false);
         Resolver.bypassGuard = sp.getBoolean("guard", true);
         Resolver.prefetch = sp.getBoolean("prefetch", true);
+        Resolver.uncloak = sp.getBoolean("uncloak", true);
     }
 
     @Override
@@ -70,6 +72,7 @@ public class MainActivity extends Activity {
         applyPrefs(this);
         Blocklist.loadRules(this);
         UpdateJob.schedule(this);
+        DigestJob.schedule(this);
         new Thread(() -> { try { Blocklist.load(this); } catch (Exception ignored) { } }).start();
         dp = getResources().getDisplayMetrics().density;
 
@@ -86,11 +89,13 @@ public class MainActivity extends Activity {
 
         root.addView(hero());
         root.addView(statsGrid());
+        root.addView(insightsCard());
         root.addView(resolverCard());
         root.addView(privacyCard());
         root.addView(categoriesCard());
         root.addView(blocklistCard());
         root.addView(logCard());
+        root.addView(settingsCard());
 
         TextView tip = label("For full coverage: Settings > Network > Private DNS > Off, and "
                 + "Settings > VPN > VantaDNS > Always-on. Everything runs on your phone; nothing is logged.",
@@ -161,6 +166,144 @@ public class MainActivity extends Activity {
         lp.setMargins(px(4), px(4), px(4), px(4));
         row.addView(t, lp);
         return value;
+    }
+
+    private View insightsCard() {
+        LinearLayout c = card("Insights", "Who was tracking you this week.");
+        insightText = label("", 14, TEXT, false);
+        c.addView(insightText);
+        companyBox = new LinearLayout(this);
+        companyBox.setOrientation(LinearLayout.VERTICAL);
+        companyBox.setPadding(0, px(8), 0, 0);
+        c.addView(companyBox);
+        return c;
+    }
+
+    /** One "Google  412" row with a proportional bar. */
+    private View companyRow(String name, long n, long max) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.VERTICAL);
+        row.setPadding(0, px(4), 0, px(4));
+        LinearLayout top = new LinearLayout(this);
+        top.addView(label(name, 13, TEXT, false), new LinearLayout.LayoutParams(0, -2, 1));
+        top.addView(label(String.format("%,d", n), 13, MUTED, false));
+        row.addView(top);
+        LinearLayout track = new LinearLayout(this);
+        track.setBackground(round(CARD2, 3));
+        View bar = new View(this);
+        bar.setBackground(round(GREEN, 3));
+        float w = Math.max(0.02f, n / (float) max);
+        track.addView(bar, new LinearLayout.LayoutParams(0, px(6), w));
+        track.addView(new View(this), new LinearLayout.LayoutParams(0, px(6), 1 - w));
+        LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(-1, px(6));
+        tp.setMargins(0, px(4), 0, 0);
+        row.addView(track, tp);
+        return row;
+    }
+
+    private View settingsCard() {
+        LinearLayout c = card("More", null);
+        c.addView(switchRow("CNAME uncloaking", "uncloak", true,
+                "Catches trackers hiding behind first-party names (metrics.site.com → tracker).", null));
+        c.addView(switchRow("Weekly digest notification", "digest", true,
+                "A short weekly summary of what was blocked.", this::askNotificationPermission));
+        Button backup = actionButton("Back up settings to a file");
+        backup.setOnClickListener(v -> startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT)
+                .addCategory(Intent.CATEGORY_OPENABLE).setType("application/json")
+                .putExtra(Intent.EXTRA_TITLE, "vantadns-backup.json"), REQ_BACKUP));
+        c.addView(backup);
+        Button restore = actionButton("Restore settings from a file");
+        restore.setOnClickListener(v -> startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), REQ_RESTORE));
+        c.addView(restore);
+        Button about = actionButton("Privacy & open source");
+        about.setOnClickListener(v -> showTransparency());
+        c.addView(about);
+        return c;
+    }
+
+    private void askNotificationPermission() {
+        if (android.os.Build.VERSION.SDK_INT >= 33 && prefs().getBoolean("digest", true)
+                && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED)
+            requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 2);
+    }
+
+    private void showTransparency() {
+        TextView t = label("We log nothing.\n\n"
+                + "• Every lookup is filtered on your phone. There is no VantaDNS server; nothing is sent to us.\n"
+                + "• Allowed lookups go encrypted (DoH/DoT) straight to the resolver you pick: "
+                + "Cloudflare, Google or Quad9.\n"
+                + "• The live log lives in memory only (last 60 lookups) and is gone when protection stops.\n"
+                + "• Stats are just counters per week and per tracker company. No sites, no times.\n"
+                + "• Internet is used only for DNS and blocklist downloads from jsDelivr (HaGeZi lists).\n"
+                + "• No analytics, no ads, no accounts, no third-party SDKs.\n\n"
+                + "Permissions: VPN (sees DNS lookups only, not your traffic), Internet, notifications "
+                + "(weekly digest), start at boot.\n\n"
+                + "Do not trust us, check the code:\ngithub.com/vincenzo-afk/VantaDNS (MIT license)", 14, TEXT, false);
+        t.setPadding(px(22), px(16), px(22), px(8));
+        ScrollView sv = new ScrollView(this);
+        sv.addView(t);
+        new AlertDialog.Builder(this)
+                .setTitle("Privacy & open source")
+                .setView(sv)
+                .setPositiveButton("View source", (d, w) -> startActivity(new Intent(Intent.ACTION_VIEW,
+                        android.net.Uri.parse("https://github.com/vincenzo-afk/VantaDNS"))))
+                .setNegativeButton("Close", null)
+                .show();
+    }
+
+    /** Settings worth carrying to another phone: no stats, no list bookkeeping. */
+    private static boolean backupKey(String k) {
+        return !(k.startsWith("wk_") || k.startsWith("mo_") || k.startsWith("lines_")
+                || k.equals("updated") || k.equals("on"));
+    }
+
+    private void backup(android.net.Uri uri) throws Exception {
+        org.json.JSONObject root = new org.json.JSONObject();
+        root.put("app", "VantaDNS").put("version", 1);
+        org.json.JSONObject settings = new org.json.JSONObject();
+        for (java.util.Map.Entry<String, ?> e : prefs().getAll().entrySet()) {
+            if (!backupKey(e.getKey())) continue;
+            Object v = e.getValue();
+            settings.put(e.getKey(), v instanceof Set ? new org.json.JSONArray((Set<?>) v) : v);
+        }
+        root.put("settings", settings);
+        try (java.io.OutputStream o = getContentResolver().openOutputStream(uri)) {
+            o.write(root.toString(2).getBytes("UTF-8"));
+        }
+    }
+
+    private void restore(android.net.Uri uri) throws Exception {
+        StringBuilder sb = new StringBuilder();
+        try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(
+                getContentResolver().openInputStream(uri), "UTF-8"))) {
+            for (String line; (line = r.readLine()) != null; ) sb.append(line);
+        }
+        org.json.JSONObject root = new org.json.JSONObject(sb.toString());
+        if (!"VantaDNS".equals(root.optString("app"))) throw new Exception("not a VantaDNS backup");
+        org.json.JSONObject settings = root.getJSONObject("settings");
+        SharedPreferences.Editor ed = prefs().edit();
+        for (java.util.Iterator<String> it = settings.keys(); it.hasNext(); ) {
+            String k = it.next();
+            if (!backupKey(k)) continue;
+            Object v = settings.get(k);
+            if (v instanceof Boolean) ed.putBoolean(k, (Boolean) v);
+            else if (v instanceof Integer) ed.putInt(k, (Integer) v);
+            else if (v instanceof Long) ed.putLong(k, (Long) v);
+            else if (v instanceof String) ed.putString(k, (String) v);
+            else if (v instanceof org.json.JSONArray) {
+                Set<String> set = new HashSet<>();
+                org.json.JSONArray a = (org.json.JSONArray) v;
+                for (int i = 0; i < a.length(); i++) set.add(a.getString(i));
+                ed.putStringSet(k, set);
+            }
+        }
+        ed.commit();
+        applyPrefs(this);
+        Blocklist.loadRules(this);
+        Resolver.clearCache();
+        restartTunnel();
+        recreate(); // redraw switches with the restored values
     }
 
     private View resolverCard() {
@@ -437,7 +580,8 @@ public class MainActivity extends Activity {
                     e.blocked ? RED : Color.parseColor("#C7D2E4"), false);
             t.setSingleLine(true);
             t.setPadding(px(2), px(7), px(2), px(7));
-            t.setOnClickListener(v -> toast(Blocklist.toggleRule(this, e.name, e.blocked)));
+            String domain = e.name.split(" ")[0]; // cloaked entries read "name -> target"
+            t.setOnClickListener(v -> toast(Blocklist.toggleRule(this, domain, e.blocked)));
             logBox.addView(t);
             shown++;
         }
@@ -456,11 +600,24 @@ public class MainActivity extends Activity {
         startService(new Intent(this, BlockerService.class).setAction(BlockerService.ACTION_STOP));
     }
 
+    private static final int REQ_BACKUP = 10, REQ_RESTORE = 11;
+
     @Override
     protected void onActivityResult(int req, int res, Intent data) {
+        if (req == REQ_BACKUP || req == REQ_RESTORE) {
+            if (res != RESULT_OK || data == null || data.getData() == null) return;
+            try {
+                if (req == REQ_BACKUP) { backup(data.getData()); toast("Settings backed up"); }
+                else { restore(data.getData()); toast("Settings restored"); }
+            } catch (Exception e) {
+                toast((req == REQ_BACKUP ? "Backup" : "Restore") + " failed: " + e.getMessage());
+            }
+            return;
+        }
         if (res != RESULT_OK) { toast("VPN permission is needed to block ads."); return; }
         prefs().edit().putBoolean("on", true).apply();
         startService(new Intent(this, BlockerService.class));
+        askNotificationPermission();
     }
 
     private void refresh() {
@@ -495,6 +652,26 @@ public class MainActivity extends Activity {
                 Blocklist.size(), Blocklist.ruleCount(),
                 upd == 0 ? "built-in" : DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(new Date(upd))));
         refreshLog();
+        refreshInsights();
+    }
+
+    private long insightVersion = -1;
+
+    private void refreshInsights() {
+        long week = Stats.weekBlocked(this), month = Stats.monthBlocked(this);
+        insightText.setText(String.format("%,d blocked this week\n~%s of ad traffic skipped this month (estimate)",
+                week, Stats.formatBytes(month * Stats.AVG_BLOCKED_BYTES)));
+        if (week == insightVersion) return;
+        insightVersion = week;
+        companyBox.removeAllViews();
+        List<java.util.Map.Entry<String, Long>> co = Stats.weekCompanies(this);
+        if (co.isEmpty()) {
+            companyBox.addView(label("Tracker companies appear here as they get blocked.", 12, DIM, false));
+            return;
+        }
+        long max = co.get(0).getValue();
+        for (int i = 0; i < Math.min(8, co.size()); i++)
+            companyBox.addView(companyRow(co.get(i).getKey(), co.get(i).getValue(), max));
     }
 
     @Override protected void onResume() { super.onResume(); ui.post(tick); }

@@ -10,6 +10,7 @@ public class BootReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(Context ctx, Intent intent) {
         UpdateJob.schedule(ctx);
+        DigestJob.schedule(ctx);
         boolean wanted = ctx.getSharedPreferences("vanta", 0).getBoolean("on", false);
         if (wanted && VpnService.prepare(ctx) == null)
             ctx.startService(new Intent(ctx, BlockerService.class));
