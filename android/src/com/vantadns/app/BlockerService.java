@@ -1,51 +1,70 @@
 package com.vantadns.app;
 
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
 import android.content.Intent;
+import android.net.ConnectivityManager;
 import android.net.VpnService;
+import android.os.Build;
 import android.os.ParcelFileDescriptor;
 import android.system.Os;
 import android.system.OsConstants;
 import android.system.StructPollfd;
+import java.io.FileDescriptor;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
 import java.util.HashSet;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.concurrent.SynchronousQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Local DNS-only VPN: the tunnel routes just a fake DNS server address, so normal app traffic never
  * enters it. Ad/tracker lookups are answered with 0.0.0.0 / ::, the rest are forwarded upstream
  * over encrypted DNS (DoH/DoT), so the ISP can't read them. Nothing is logged.
+ *
+ * Battery: the packet loop blocks in poll() with no timeout and is woken through a pipe for
+ * stop/restart/pause, so an idle phone costs zero CPU wake-ups. Stats are flushed piggybacked on
+ * real queries, never by a timer.
  */
-public class BlockerService extends VpnService implements Runnable {
+public class BlockerService extends VpnService implements Runnable, Power.Listener {
     static final String ACTION_STOP = "stop", ACTION_RESTART = "restart";
     private static final String DNS4 = "10.111.222.2";
     private static final String[] BYPASS = {"use-application-dns.net", "dns.google", "dns.google.com",
             "cloudflare-dns.com", "one.one.one.one", "dns.quad9.net", "doh.opendns.com", "dns.nextdns.io",
             "dns.adguard-dns.com", "doh.cleanbrowsing.org", "dns.mullvad.net", "chrome.cloudflare-dns.com",
-            "mozilla.cloudflare-dns.com", "doh.dns.sb", "dns.twnic.tw", "doh.xfinity.com"}; 
+            "mozilla.cloudflare-dns.com", "doh.dns.sb", "dns.twnic.tw", "doh.xfinity.com"};
 
     /** Well-known public resolvers. With capture on, their traffic is routed into the tunnel:
      *  plain DNS to them gets filtered, and their DoH/DoT ports are cut so apps fall back to us. */
     private static final String[] HARDCODED_DNS = {"8.8.8.8", "8.8.4.4", "1.1.1.1", "1.0.0.1",
             "9.9.9.9", "149.112.112.112", "208.67.222.222", "208.67.220.220", "94.140.14.14",
             "94.140.15.15", "185.228.168.9", "76.76.19.19", "64.6.64.6"};
+    private static final String CHANNEL = "status";
+    private static final int NOTE_HOT = 20, NOTE_TUNNEL = 21;
+    private static final long FLUSH_MS = 5 * 60_000;
 
-    static volatile boolean running;
+    static volatile boolean running, thermalPaused;
     static final AtomicLong blocked = new AtomicLong(), total = new AtomicLong();
 
     private volatile ParcelFileDescriptor tun;
     private volatile boolean stopRequested, restartRequested;
+    private volatile long lastFlush;
     private Thread loop;
     private ExecutorService pool;
+    private FileDescriptor wakeRead, wakeWrite;
 
     @Override
     public synchronized int onStartCommand(Intent intent, int flags, int startId) {
         String action = intent == null ? null : intent.getAction();
         if (ACTION_STOP.equals(action)) {
-            stopRequested = true;
-            closeTun();
+            requestStop();
             stopSelf();
             return START_NOT_STICKY;
         }
@@ -55,7 +74,7 @@ public class BlockerService extends VpnService implements Runnable {
             loop.start();
         } else if (ACTION_RESTART.equals(action)) {
             restartRequested = true; // the loop rebuilds the tunnel with the new settings
-            closeTun();
+            wake();
         }
         return START_STICKY;
     }
@@ -73,6 +92,7 @@ public class BlockerService extends VpnService implements Runnable {
         }
         if (getSharedPreferences("vanta", 0).getBoolean("capture", true))
             for (String ip : HARDCODED_DNS) b.addRoute(ip, 32);
+        if (Build.VERSION.SDK_INT >= 29) b.setMetered(false); // don't make Android treat Wi-Fi as metered
         return b.establish();
     }
 
@@ -82,57 +102,100 @@ public class BlockerService extends VpnService implements Runnable {
             MainActivity.applyPrefs(this);
             Blocklist.load(this);
             Resolver.init();
+            Power.start(this, this);
             Resolver.warmUp();
-            pool = Executors.newFixedThreadPool(8);
+            // Threads die after 30 s idle, so a quiet phone holds no worker threads at all.
+            pool = new ThreadPoolExecutor(0, 16, 30, TimeUnit.SECONDS, new SynchronousQueue<>(),
+                    new ThreadPoolExecutor.CallerRunsPolicy());
+            FileDescriptor[] pipe = Os.pipe();
+            wakeRead = pipe[0];
+            wakeWrite = pipe[1];
             byte[] buf = new byte[32767];
             while (!stopRequested) {
+                if (thermalPaused) { waitWhilePaused(); continue; }
                 ParcelFileDescriptor t = establish();
                 if (t == null) break;
                 tun = t;
                 running = true;
                 VantaWidget.refresh(this);
-                FileInputStream in = new FileInputStream(t.getFileDescriptor());
-                FileOutputStream out = new FileOutputStream(t.getFileDescriptor());
-                StructPollfd pfd = new StructPollfd();
-                pfd.fd = t.getFileDescriptor();
-                pfd.events = (short) OsConstants.POLLIN;
-                StructPollfd[] fds = {pfd};
-                long lastFlush = System.currentTimeMillis();
-                try {
-                    while (!stopRequested && !restartRequested) {
-                        if (System.currentTimeMillis() - lastFlush > 30_000) {
-                            Stats.flush(this);
-                            lastFlush = System.currentTimeMillis();
-                        }
-                        // Wake at least once a second so stop/restart requests are noticed.
-                        if (Os.poll(fds, 1000) <= 0) continue;
-                        if ((pfd.revents & (OsConstants.POLLERR | OsConstants.POLLHUP | OsConstants.POLLNVAL)) != 0) break;
-                        try {
-                            int len = in.read(buf);
-                            if (len < 20) continue;
-                            byte[] pkt = new byte[len];
-                            System.arraycopy(buf, 0, pkt, 0, len);
-                            handle(pkt, out);
-                        } catch (java.io.IOException | RuntimeException e) {
-                            // EAGAIN or a malformed packet: skip it, keep the tunnel up.
-                        }
-                    }
-                } catch (Exception ignored) {
-                }
+                pump(t, buf);
+                running = false;
                 try { t.close(); } catch (Exception ignored) { }
-                if (!restartRequested) break;
+                tun = null;
+                VantaWidget.refresh(this);
+                if (!restartRequested && !thermalPaused) break;
                 restartRequested = false;
             }
         } catch (Exception ignored) {
         } finally {
             running = false;
+            Power.stop(this);
             if (pool != null) pool.shutdownNow();
             closeTun();
+            closeQuietly(wakeRead);
+            closeQuietly(wakeWrite);
             Stats.flush(this);
             VantaWidget.refresh(this);
             synchronized (this) { loop = null; }
             if (stopRequested) stopSelf();
         }
+    }
+
+    /** Reads packets until stop/restart/pause. Blocks with no timeout: zero wake-ups when idle. */
+    private void pump(ParcelFileDescriptor t, byte[] buf) {
+        FileInputStream in = new FileInputStream(t.getFileDescriptor());
+        FileOutputStream out = new FileOutputStream(t.getFileDescriptor());
+        StructPollfd tunFd = new StructPollfd(), wakeFd = new StructPollfd();
+        tunFd.fd = t.getFileDescriptor();
+        tunFd.events = (short) OsConstants.POLLIN;
+        wakeFd.fd = wakeRead;
+        wakeFd.events = (short) OsConstants.POLLIN;
+        StructPollfd[] fds = {tunFd, wakeFd};
+        byte[] drain = new byte[64];
+        try {
+            while (!stopRequested && !restartRequested && !thermalPaused) {
+                Os.poll(fds, -1);
+                if ((wakeFd.revents & OsConstants.POLLIN) != 0) Os.read(wakeRead, drain, 0, drain.length);
+                if ((tunFd.revents & (OsConstants.POLLERR | OsConstants.POLLHUP | OsConstants.POLLNVAL)) != 0) break;
+                if ((tunFd.revents & OsConstants.POLLIN) == 0) continue;
+                try {
+                    int len = in.read(buf);
+                    if (len < 20) continue;
+                    byte[] pkt = new byte[len];
+                    System.arraycopy(buf, 0, pkt, 0, len);
+                    handle(pkt, out);
+                } catch (java.io.IOException | RuntimeException e) {
+                    // EAGAIN or a malformed packet: skip it, keep the tunnel up.
+                }
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void wake() {
+        FileDescriptor w = wakeWrite;
+        if (w == null) return;
+        try { Os.write(w, new byte[]{1}, 0, 1); } catch (Exception ignored) { }
+    }
+
+    private synchronized void waitWhilePaused() {
+        while (thermalPaused && !stopRequested) {
+            try { wait(); } catch (InterruptedException e) { return; }
+        }
+    }
+
+    /** Power/heat changed: pause at critical temperature, resume once cooled. */
+    @Override
+    public void onPowerChanged() {
+        if (!thermalPaused && Power.critical()) {
+            thermalPaused = true;
+            notifyHot(true);
+            wake();
+        } else if (thermalPaused && Power.cooled()) {
+            synchronized (this) { thermalPaused = false; notifyAll(); }
+            notifyHot(false);
+        }
+        VantaWidget.refresh(this);
     }
 
     private void handle(byte[] p, FileOutputStream out) {
@@ -143,20 +206,24 @@ public class BlockerService extends VpnService implements Runnable {
         byte[] q = new byte[p.length - ihl - 8];
         System.arraycopy(p, ihl + 8, q, 0, q.length);
         total.incrementAndGet();
+        maybeFlush();
         String name = Dns.qname(q);
         if (name != null && isBypass(name)) {
-            blocked.incrementAndGet();
-            QueryLog.add(name, true);
-            Stats.recordBlocked(name);
-            write(out, p, ihl, Dns.nxdomain(q));
+            block(out, p, ihl, q, name, name, Dns.nxdomain(q));
             return;
         }
         if (name != null && Blocklist.isBlocked(name)) {
-            blocked.incrementAndGet();
-            QueryLog.add(name, true);
-            Stats.recordBlocked(name);
-            write(out, p, ihl, Dns.blockedReply(q));
+            block(out, p, ihl, q, name, name, Dns.blockedReply(q));
             return;
+        }
+        String tunnel = name == null ? null : TunnelDetector.check(name);
+        if (tunnel != null) {
+            byte[] pkt = p;
+            pool.execute(() -> onTunnelSuspected(pkt, ihl, name, tunnel));
+            if (TunnelDetector.block) {
+                block(out, p, ihl, q, name, name, Dns.nxdomain(q));
+                return;
+            }
         }
         pool.execute(() -> {
             byte[] r = Resolver.resolve(q);
@@ -172,6 +239,82 @@ public class BlockerService extends VpnService implements Runnable {
             }
             write(out, p, ihl, r);
         });
+    }
+
+    private void block(FileOutputStream out, byte[] p, int ihl, byte[] q, String name, String statName, byte[] reply) {
+        blocked.incrementAndGet();
+        QueryLog.add(name, true);
+        Stats.recordBlocked(statName);
+        write(out, p, ihl, reply);
+    }
+
+    /** Stats are flushed piggybacked on real traffic (at most every 5 minutes), never by a timer. */
+    private void maybeFlush() {
+        long now = System.currentTimeMillis();
+        if (now - lastFlush < FLUSH_MS) return;
+        lastFlush = now;
+        pool.execute(() -> { Stats.flush(this); VantaWidget.refresh(this); });
+    }
+
+    /** Records the alert, names the app if Android can tell us, and notifies once per domain. */
+    private void onTunnelSuspected(byte[] p, int ihl, String name, String reason) {
+        String app = ownerApp(p, ihl);
+        if (!TunnelDetector.record(name, reason, app)) return;
+        NotificationManager nm = channel();
+        if (nm == null) return;
+        String base = TunnelDetector.baseDomain(name);
+        Notification n = new Notification.Builder(this, CHANNEL)
+                .setSmallIcon(R.drawable.ic)
+                .setContentTitle("Possible DNS data leak: " + base)
+                .setContentText((app != null ? app + ": " : "") + reason)
+                .setStyle(new Notification.BigTextStyle().bigText((app != null ? "App: " + app + "\n" : "")
+                        + "Pattern: " + reason + "\n"
+                        + (TunnelDetector.block ? "Blocked." : "Not blocked. Turn on blocking in VantaDNS if you don't trust it.")))
+                .setContentIntent(PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class),
+                        PendingIntent.FLAG_IMMUTABLE))
+                .setAutoCancel(true)
+                .build();
+        try { nm.notify(NOTE_TUNNEL + Math.abs(base.hashCode() % 1000), n); } catch (SecurityException ignored) { }
+    }
+
+    /** Asks Android which app owns the UDP flow (VPN apps may do this on Android 10+). */
+    private String ownerApp(byte[] p, int ihl) {
+        if (Build.VERSION.SDK_INT < 29) return null;
+        try {
+            ConnectivityManager cm = getSystemService(ConnectivityManager.class);
+            InetSocketAddress local = new InetSocketAddress(
+                    InetAddress.getByAddress(java.util.Arrays.copyOfRange(p, 12, 16)), u16(p, ihl));
+            InetSocketAddress remote = new InetSocketAddress(
+                    InetAddress.getByAddress(java.util.Arrays.copyOfRange(p, 16, 20)), u16(p, ihl + 2));
+            int uid = cm.getConnectionOwnerUid(OsConstants.IPPROTO_UDP, local, remote);
+            if (uid < 0) return null;
+            String[] pkgs = getPackageManager().getPackagesForUid(uid);
+            if (pkgs == null || pkgs.length == 0) return null;
+            return getPackageManager().getApplicationLabel(
+                    getPackageManager().getApplicationInfo(pkgs[0], 0)).toString();
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private void notifyHot(boolean hot) {
+        NotificationManager nm = channel();
+        if (nm == null) return;
+        if (!hot) { nm.cancel(NOTE_HOT); return; }
+        Notification n = new Notification.Builder(this, CHANNEL)
+                .setSmallIcon(R.drawable.ic)
+                .setContentTitle("VantaDNS paused: phone is very hot")
+                .setContentText("Protection resumes automatically once it cools down.")
+                .setOngoing(true)
+                .build();
+        try { nm.notify(NOTE_HOT, n); } catch (SecurityException ignored) { }
+    }
+
+    private NotificationManager channel() {
+        NotificationManager nm = getSystemService(NotificationManager.class);
+        if (nm != null) nm.createNotificationChannel(new NotificationChannel(CHANNEL, "Alerts",
+                NotificationManager.IMPORTANCE_DEFAULT));
+        return nm;
     }
 
     /**
@@ -216,11 +359,21 @@ public class BlockerService extends VpnService implements Runnable {
 
     private static int u16(byte[] b, int i) { return ((b[i] & 0xff) << 8) | (b[i + 1] & 0xff); }
 
+    private static void closeQuietly(FileDescriptor fd) {
+        if (fd != null) try { Os.close(fd); } catch (Exception ignored) { }
+    }
+
     private void closeTun() {
         try { if (tun != null) tun.close(); } catch (Exception ignored) { }
         tun = null;
     }
 
-    @Override public void onRevoke() { stopRequested = true; closeTun(); stopSelf(); }
-    @Override public void onDestroy() { stopRequested = true; closeTun(); super.onDestroy(); }
+    private void requestStop() {
+        stopRequested = true;
+        synchronized (this) { notifyAll(); }
+        wake();
+    }
+
+    @Override public void onRevoke() { requestStop(); stopSelf(); }
+    @Override public void onDestroy() { requestStop(); super.onDestroy(); }
 }
