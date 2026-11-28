@@ -230,6 +230,11 @@ public class MainActivity extends Activity {
                 .setPositiveButton("Reset", (d, w) -> { Blocklist.clearRules(this); refresh(); })
                 .setNegativeButton("Cancel", null).show());
         c.addView(clear);
+        TextView credits = label("Lists: HaGeZi (GPL-3.0), StevenBlack (MIT), AdGuard DNS filter (GPL-3.0). "
+                + "Sources: github.com/hagezi/dns-blocklists, github.com/StevenBlack/hosts, "
+                + "github.com/AdguardTeam/AdGuardSDNSFilter", 11, DIM, false);
+        credits.setPadding(0, px(10), 0, 0);
+        c.addView(credits);
         return c;
     }
 
