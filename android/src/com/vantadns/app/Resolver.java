@@ -1,0 +1,180 @@
+package com.vantadns.app;
+
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
+
+/**
+ * Encrypted resolver: races every upstream of the active profile and keeps the first good answer,
+ * then caches it for its TTL so repeat lookups answer in under a millisecond.
+ */
+final class Resolver {
+    static final String[] PROFILES = {"Fast", "Security", "Family"};
+    static final String[] PROFILE_INFO = {
+            "Cloudflare + Google, encrypted. Lowest latency.",
+            "Cloudflare Security + Quad9, encrypted. Also blocks malware & phishing sites.",
+            "Cloudflare Family + Quad9, encrypted. Malware, phishing & adult sites blocked."};
+
+    static volatile int profile;
+    static volatile boolean plainFallback, bypassGuard = true, prefetch = true;
+    static volatile String lastUpstream = "-";
+    static final AtomicLong cacheHits = new AtomicLong(), latencySum = new AtomicLong(), resolved = new AtomicLong();
+
+    private static Upstream[][] upstreams;
+    private static final Upstream[] PLAIN = {new Upstream.Plain("Cloudflare (plain)", "1.1.1.1"),
+            new Upstream.Plain("Quad9 (plain)", "9.9.9.9")};
+    private static final ExecutorService racers = Executors.newCachedThreadPool();
+
+    private static final int CACHE_MAX = 4000;
+    private static final long STALE_MS = 24 * 3600 * 1000L;
+    private static final Set<String> refreshing = ConcurrentHashMap.newKeySet();
+    private static final Map<String, long[]> expiry = new LinkedHashMap<>();
+    private static final Map<String, byte[]> cache = new LinkedHashMap<String, byte[]>(256, 0.75f, true) {
+        @Override protected boolean removeEldestEntry(Map.Entry<String, byte[]> e) {
+            if (size() <= CACHE_MAX) return false;
+            expiry.remove(e.getKey());
+            return true;
+        }
+    };
+
+    static synchronized void init() throws Exception {
+        if (upstreams != null) return;
+        upstreams = new Upstream[][]{
+                {new Upstream.Doh("Cloudflare", "https://1.1.1.1/dns-query"),
+                 new Upstream.Doh("Google", "https://8.8.8.8/dns-query")},
+                {new Upstream.Doh("Cloudflare Security", "https://1.1.1.2/dns-query"),
+                 new Upstream.Dot("Quad9", "9.9.9.9", "dns.quad9.net")},
+                {new Upstream.Doh("Cloudflare Family", "https://1.1.1.3/dns-query"),
+                 new Upstream.Dot("Quad9", "9.9.9.9", "dns.quad9.net")}};
+    }
+
+    static void clearCache() {
+        synchronized (cache) { cache.clear(); expiry.clear(); }
+    }
+
+    /** Opens TLS connections to the active upstreams ahead of time so the first lookups are fast. */
+    static void warmUp() {
+        racers.execute(() -> {
+            try {
+                init();
+                for (Upstream u : upstreams[profile]) racers.execute(() -> {
+                    try { u.query(probe()); } catch (Exception ignored) { }
+                });
+            } catch (Exception ignored) { }
+        });
+    }
+
+    /** Times every upstream (3 encrypted lookups each) and returns a printable report. */
+    static String speedTest() {
+        try { init(); } catch (Exception e) { return "Speed test failed: " + e.getMessage(); }
+        StringBuilder sb = new StringBuilder();
+        Set<String> seen = new HashSet<>();
+        for (Upstream[] group : upstreams) for (Upstream u : group) {
+            if (!seen.add(u.name)) continue;
+            long best = Long.MAX_VALUE;
+            for (int i = 0; i < 3; i++) {
+                long t0 = System.nanoTime();
+                try { u.query(probe()); best = Math.min(best, (System.nanoTime() - t0) / 1_000_000); }
+                catch (Exception ignored) { }
+            }
+            sb.append(String.format("%-20s %s%n", u.name, best == Long.MAX_VALUE ? "unreachable" : best + " ms"));
+        }
+        return sb.append("Each mode races its two resolvers and uses the faster answer.").toString();
+    }
+
+    /** A random-ID query for example.com, used for warm-up and timing. */
+    private static byte[] probe() {
+        byte[] q = {0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 7, 'e', 'x', 'a', 'm', 'p', 'l', 'e', 3, 'c', 'o', 'm', 0, 0, 1, 0, 1};
+        int id = (int) (Math.random() * 65535);
+        q[0] = (byte) (id >> 8); q[1] = (byte) id;
+        return q;
+    }
+
+    static byte[] resolve(byte[] q) {
+        String key = Dns.cacheKey(q);
+        byte[] stale = null;
+        if (key != null) {
+            synchronized (cache) {
+                byte[] hit = cache.get(key);
+                long[] exp = expiry.get(key); // {expires at, ttl in ms}
+                long now = System.currentTimeMillis();
+                if (hit != null && exp != null) {
+                    if (exp[0] > now) {
+                        cacheHits.incrementAndGet();
+                        // Prefetch: refresh popular entries in the last quarter of their TTL.
+                        if (prefetch && exp[0] - now < exp[1] / 4 && refreshing.add(key)) {
+                            byte[] copy = q.clone();
+                            racers.execute(() -> {
+                                try { fetch(key, copy); } finally { refreshing.remove(key); }
+                            });
+                        }
+                        return withId(hit, q);
+                    }
+                    if (now - exp[0] < STALE_MS) stale = hit;
+                }
+            }
+        }
+        byte[] r = fetch(key, q);
+        // Serve-stale: if every upstream failed, an old answer beats a broken page.
+        return r != null ? r : stale != null ? withId(stale, q) : null;
+    }
+
+    private static byte[] withId(byte[] cached, byte[] q) {
+        byte[] r = cached.clone();
+        r[0] = q[0]; r[1] = q[1]; // match the caller's transaction ID
+        return r;
+    }
+
+    private static byte[] fetch(String key, byte[] q) {
+        long t0 = System.nanoTime();
+        byte[] r = race(upstreams[profile], q);
+        if (r == null && plainFallback) r = race(PLAIN, q);
+        if (r == null) return null;
+        latencySum.addAndGet((System.nanoTime() - t0) / 1_000_000);
+        resolved.incrementAndGet();
+        int rcode = r.length > 3 ? r[3] & 0x0f : 2;
+        if (key != null && (rcode == 0 || rcode == 3)) {
+            long ttl = Math.max(30, Math.min(3600, Dns.minTtl(r))) * 1000;
+            synchronized (cache) {
+                cache.put(key, r.clone());
+                expiry.put(key, new long[]{System.currentTimeMillis() + ttl, ttl});
+            }
+        }
+        return r;
+    }
+
+    /** Sends the query to every upstream at once and returns the first valid reply. */
+    private static byte[] race(Upstream[] ups, byte[] q) {
+        LinkedBlockingQueue<Object> done = new LinkedBlockingQueue<>();
+        for (Upstream u : ups) {
+            racers.execute(() -> {
+                try {
+                    byte[] r = u.query(q);
+                    if (r.length >= 12 && r[0] == q[0] && r[1] == q[1]) {
+                        lastUpstream = u.name;
+                        done.add(r);
+                        return;
+                    }
+                } catch (Exception ignored) {
+                }
+                done.add(Boolean.FALSE);
+            });
+        }
+        try {
+            for (int i = 0; i < ups.length; i++) {
+                Object o = done.poll(4, TimeUnit.SECONDS);
+                if (o == null) return null;
+                if (o instanceof byte[]) return (byte[]) o;
+            }
+        } catch (InterruptedException ignored) {
+        }
+        return null;
+    }
+}
