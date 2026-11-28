@@ -184,8 +184,8 @@ public class BlockerService extends VpnService implements Runnable, Power.Listen
     @Override
     public void run() {
         try {
-            L.refresh();
-            L.i("service start");
+            L.init(this);
+            L.i("service start (strict wanted=" + strictWanted() + ")");
             MainActivity.applyPrefs(this);
             Blocklist.load(this);
             Resolver.init();
