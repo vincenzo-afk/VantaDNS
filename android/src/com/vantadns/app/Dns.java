@@ -83,6 +83,44 @@ final class Dns {
         return out;
     }
 
+    /** A/AAAA addresses in a reply's answer section, as {address, ttl seconds}. */
+    static java.util.List<Object[]> addresses(byte[] r) {
+        java.util.List<Object[]> out = new java.util.ArrayList<>();
+        try {
+            int an = ((r[6] & 0xff) << 8) | (r[7] & 0xff);
+            int i = questionEnd(r);
+            if (i < 0) return out;
+            for (int k = 0; k < an; k++) {
+                i = skipName(r, i);
+                int type = ((r[i] & 0xff) << 8) | (r[i + 1] & 0xff);
+                long ttl = ((long) (r[i + 4] & 0xff) << 24) | ((r[i + 5] & 0xff) << 16)
+                        | ((r[i + 6] & 0xff) << 8) | (r[i + 7] & 0xff);
+                int rdlen = ((r[i + 8] & 0xff) << 8) | (r[i + 9] & 0xff);
+                if ((type == 1 && rdlen == 4) || (type == 28 && rdlen == 16)) {
+                    byte[] a = java.util.Arrays.copyOfRange(r, i + 10, i + 10 + rdlen);
+                    out.add(new Object[]{java.net.InetAddress.getByAddress(a).getHostAddress(), ttl});
+                }
+                i += 10 + rdlen;
+            }
+        } catch (Exception ignored) {
+        }
+        return out;
+    }
+
+    /** A plain recursive query for name/type with a random ID. */
+    static byte[] query(String name, int type) {
+        java.io.ByteArrayOutputStream b = new java.io.ByteArrayOutputStream(64);
+        int id = (int) (Math.random() * 65535);
+        b.write(id >> 8); b.write(id); b.write(1); b.write(0);
+        b.write(0); b.write(1); for (int i = 0; i < 6; i++) b.write(0);
+        for (String label : name.split("[.]")) {
+            b.write(label.length());
+            b.write(label.getBytes(), 0, label.length());
+        }
+        b.write(0); b.write(0); b.write(type); b.write(0); b.write(1);
+        return b.toByteArray();
+    }
+
     private static int skipName(byte[] r, int i) {
         while ((r[i] & 0xc0) == 0 && r[i] != 0) i += (r[i] & 0xff) + 1;
         return i + ((r[i] & 0xc0) != 0 ? 2 : 1);
