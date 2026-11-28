@@ -33,7 +33,8 @@ final class Resolver {
     private static final ExecutorService racers = Executors.newCachedThreadPool();
 
     private static final int CACHE_MAX = 4000;
-    private static final long STALE_MS = 24 * 3600 * 1000L;
+    // Short on purpose: a stale answer could outlive an upstream (Quad9/Cloudflare) threat verdict.
+    private static final long STALE_MS = 3600 * 1000L;
     private static final Set<String> refreshing = ConcurrentHashMap.newKeySet();
     private static final Map<String, long[]> expiry = new LinkedHashMap<>();
     private static final Map<String, byte[]> cache = new LinkedHashMap<String, byte[]>(256, 0.75f, true) {
