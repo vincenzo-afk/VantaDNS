@@ -25,13 +25,13 @@ VantaDNS operates no servers. Blocked lookups never leave the phone. Nothing bel
 - **Encrypted DNS Resolvers (required for DNS to work):** Allowed DNS lookups are sent encrypted (DoH/DoT) directly to the resolver profile you choose in the app. Each query goes to one provider; the profile's second provider (**Cloudflare**, **Google**, or **Quad9**) is asked only if the first fails or does not answer within 2 seconds. Those resolvers see the allowed domain lookups you make. There is no unencrypted fallback.
 - **Blocklist Downloads (Optional, Default Off):** Blocklists ship inside the app. VantaDNS downloads updated HaGeZi blocklists from **jsDelivr** (`cdn.jsdelivr.net`) only when you tap **Update now**, or weekly on unmetered Wi-Fi if you enable **Auto-update blocklists weekly**.
 - **Decoy Queries and Prefetch (Optional, Default Off):** If enabled, extra lookups are sent to your chosen resolver.
-- **App Update Checks (Optional, Default Off):** If **Check for app updates** is enabled, VantaDNS queries GitHub (`api.github.com`) at most once every 6 hours (or when you tap **Check for app update**) to compare the latest `app-v*` release version. No user or device identifiers are sent. If you tap **Update**, the signed APK and its `.sha256` checksum are downloaded from GitHub Releases.
+- **App Update Checks (Required):** VantaDNS queries GitHub (`api.github.com`) when you open the app (at most once every 15 minutes) and about every 12 hours in the background, to compare the latest `app-v*` release version. New versions must be installed to keep using the app; ad blocking keeps running until you do. No user or device identifiers are sent. If you tap **Update**, the signed APK and its `.sha256` checksum are downloaded from GitHub Releases.
 
 ## 4. Permissions Explained
 
 - **VPN (`VpnService`):** Required to intercept and filter DNS lookups locally on your device.
-- **Internet (`INTERNET` / `ACCESS_NETWORK_STATE`):** Used only for encrypted DNS resolution, jsDelivr blocklist downloads, and optional GitHub app update checks/downloads.
-- **Notifications (`POST_NOTIFICATIONS`):** Used for the optional weekly digest, leak alerts, thermal pause alerts, and app update notices.
+- **Internet (`INTERNET` / `ACCESS_NETWORK_STATE`):** Used only for encrypted DNS resolution, jsDelivr blocklist downloads, and GitHub app update checks/downloads.
+- **Notifications (`POST_NOTIFICATIONS`):** Used for the optional weekly digest, leak alerts, thermal pause alerts, and "update required" notices.
 - **Start at Boot (`RECEIVE_BOOT_COMPLETED`):** Restarts protection automatically after a reboot or app update if you left protection on.
 - **Install Packages (`REQUEST_INSTALL_PACKAGES`):** Used only when you tap **Update** to install a VantaDNS APK from GitHub that has passed SHA-256 and signing-certificate checks. Android always asks for your confirmation.
 

@@ -7,19 +7,33 @@ import android.app.job.JobService;
 import android.content.ComponentName;
 import android.content.Context;
 
-/** Refreshes the blocklists about once a week, only on Wi-Fi/unmetered networks. */
+/**
+ * Two periodic jobs:
+ * - BLOCKLISTS (weekly, Wi-Fi/unmetered): refreshes blocklists if the user enabled it.
+ * - APP_UPDATE (every ~12 h, any network): checks for a required app update and notifies.
+ */
 public class UpdateJob extends JobService {
-    private static final int ID = 7;
+    private static final int BLOCKLISTS = 7;
+    private static final int APP_UPDATE = 8;
 
     static void schedule(Context ctx) {
         JobScheduler js = (JobScheduler) ctx.getSystemService(Context.JOB_SCHEDULER_SERVICE);
-        if (js == null || js.getPendingJob(ID) != null) return;
+        if (js == null) return;
         try {
-            js.schedule(new JobInfo.Builder(ID, new ComponentName(ctx, UpdateJob.class))
-                .setRequiredNetworkType(JobInfo.NETWORK_TYPE_UNMETERED)
-                .setPeriodic(7L * 24 * 60 * 60 * 1000)
-                .setPersisted(true)
-                .build());
+            if (js.getPendingJob(BLOCKLISTS) == null) {
+                js.schedule(new JobInfo.Builder(BLOCKLISTS, new ComponentName(ctx, UpdateJob.class))
+                        .setRequiredNetworkType(JobInfo.NETWORK_TYPE_UNMETERED)
+                        .setPeriodic(7L * 24 * 60 * 60 * 1000)
+                        .setPersisted(true)
+                        .build());
+            }
+            if (BuildFlags.UPDATER_ENABLED && js.getPendingJob(APP_UPDATE) == null) {
+                js.schedule(new JobInfo.Builder(APP_UPDATE, new ComponentName(ctx, UpdateJob.class))
+                        .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+                        .setPeriodic(12L * 60 * 60 * 1000)
+                        .setPersisted(true)
+                        .build());
+            }
         } catch (RuntimeException ignored) {
             // Never let background-update scheduling take the app down.
         }
@@ -27,20 +41,23 @@ public class UpdateJob extends JobService {
 
     @Override
     public boolean onStartJob(JobParameters params) {
+        int id = params.getJobId();
         new Thread(() -> {
-            boolean ok;
-            try {
-                if (getSharedPreferences("vanta", 0).getBoolean("list_auto", false)) Blocklist.update(this);
-                Resolver.clearCache();
-                ok = true;
-            } catch (Exception e) {
-                ok = false;
+            boolean retry = false;
+            if (id == BLOCKLISTS) {
+                try {
+                    if (getSharedPreferences("vanta", 0).getBoolean("list_auto", false)) Blocklist.update(this);
+                    Resolver.clearCache();
+                } catch (Exception e) {
+                    retry = true;
+                }
+            } else {
+                try {
+                    AppUpdater.backgroundCheck(this);
+                } catch (Throwable ignored) {
+                }
             }
-            try {
-                AppUpdater.backgroundCheck(this);
-            } catch (Throwable ignored) {
-            }
-            jobFinished(params, !ok);
+            jobFinished(params, retry);
         }).start();
         return true;
     }

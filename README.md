@@ -58,7 +58,7 @@ System-wide ad blocking on Android usually requires rooting, third-party VPN pro
 *   🕵️ **CNAME Uncloaking & Bypass Guard**: Catches first-party tracker aliases and blocks hidden app DoH/DoT bypasses.
 *   🎭 **Anti-Profiling & Leak Detection**: Optional decoy queries, DNS data-leak heuristics, and per-app bypass rules.
 *   🔋 **Eco & Thermal Protection**: Automatically enters eco mode on low battery/battery saver and pauses protection if the phone gets critically hot.
-*   🔄 **Opt-in Updates**: Blocklists ship inside the APK. Weekly blocklist refresh and app-update checks are **off by default**; updates are SHA-256 and signing-certificate verified.
+*   🔄 **Required App Updates**: When a new version is published, the app shows an in-app banner, an "Update required" screen and a notification; updates are SHA-256 and signing-certificate verified. Blocklists ship inside the APK, and weekly blocklist refresh is **off by default**.
 *   📱 **Widget, Quick Tile & Backup**: Home-screen widget, Quick Settings tile, weekly digest notification, and JSON settings backup/restore.
 
 ---
@@ -104,7 +104,7 @@ graph TD
 2. Install the APK and open **VantaDNS**.
 3. Tap the power button and grant the Android VPN permission.
 4. *(Recommended)* Enable **Always-on VPN** in `Settings > Network > VPN > VantaDNS`.
-5. Future updates can be checked and installed directly inside **More → Check for app update** (SHA-256 and signing-certificate verified).
+5. New versions are offered automatically (in-app and by notification) and must be installed to keep using the app; protection stays on meanwhile.
 
 ### <a name="installation-source"></a>Build Android App from Source
 
@@ -125,7 +125,7 @@ Filtering, caching, statistics and logs all stay on the device. VantaDNS runs no
 | :--- | :--- | :--- |
 | Encrypted DNS (DoH/DoT) for **allowed** lookups | Always (DNS cannot work without a resolver) | The resolver profile you pick (Cloudflare / Google / Quad9) |
 | Blocklist refresh | Only if you tap **Update now** or enable weekly auto-update (off by default) | jsDelivr CDN (your IP, no DNS data) |
-| App update check / download | Only if you tap **Check for app update** or enable auto-check (off by default) | GitHub (your IP, no DNS data) |
+| App update check / download | When you open the app (at most every 15 min) and about every 12 h in the background; download when you tap **Update now** | GitHub (your IP, no DNS data) |
 | Decoy queries / prefetch | Only if you enable them (off by default) | Your chosen resolver |
 
 Blocked lookups never leave the phone. There is no plaintext DNS fallback: if encrypted DNS is unreachable, lookups fail instead of leaking.
@@ -171,7 +171,7 @@ VantaDNS/
 *   [x] Ad-Strict full-tunnel mode (`hev-socks5-tunnel`) + TLS SNI filtering
 *   [x] CNAME uncloaking, hidden DoH/DoT bypass guard, and leak detection
 *   [x] Home-screen widget, Quick Settings tile, and JSON backup/restore
-*   [x] Opt-in in-app updater via GitHub Releases (`app-v*`), SHA-256 + signer verified
+*   [x] Required in-app updates via GitHub Releases (`app-v*`), SHA-256 + signer verified
 *   [ ] Per-app custom DNS rules
 
 ---

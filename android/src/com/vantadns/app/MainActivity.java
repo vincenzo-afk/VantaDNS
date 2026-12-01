@@ -102,6 +102,7 @@ public class MainActivity extends Activity {
         TextView tag = label("Ad blocker  •  Privacy  •  Fast DNS", 13, DIM, false);
         tag.setGravity(Gravity.CENTER);
         homePage.addView(tag);
+        homePage.addView(updateBanner());
         homePage.addView(hero());
         homePage.addView(statsGrid());
         homePage.addView(insightsCard());
@@ -169,7 +170,37 @@ public class MainActivity extends Activity {
         });
         setContentView(shell);
         selectTab(Math.min(currentTab, 4));
-        AppUpdater.checkOnLaunch(this);
+        // AppUpdater.checkOnLaunch runs from onResume, so it also fires when returning to the app.
+    }
+
+    private LinearLayout updateBanner;
+    private TextView updateBannerText;
+
+    /** Home-screen banner shown while a newer (required) version is available. */
+    private View updateBanner() {
+        updateBanner = card("Update available", null);
+        updateBannerText = label("", 14, TEXT, false);
+        updateBanner.addView(updateBannerText);
+        Button go = actionButton("Update now");
+        go.setOnClickListener(v -> {
+            AppUpdater.ReleaseInfo info = AppUpdater.pending(this);
+            if (info != null) AppUpdater.startDownload(this, info);
+        });
+        updateBanner.addView(go);
+        updateBanner.setVisibility(View.GONE);
+        return updateBanner;
+    }
+
+    void refreshUpdateBanner() {
+        if (updateBanner == null) return;
+        AppUpdater.ReleaseInfo info = AppUpdater.pending(this);
+        if (info == null) {
+            updateBanner.setVisibility(View.GONE);
+        } else {
+            updateBannerText.setText("VantaDNS v" + info.version + " is ready. You're on v"
+                    + AppUpdater.currentVersion(this) + "; this update is required.");
+            updateBanner.setVisibility(View.VISIBLE);
+        }
     }
 
     private LinearLayout pageContainer() {
@@ -355,9 +386,9 @@ public class MainActivity extends Activity {
         c.addView(switchRow("Weekly digest notification", "digest", true,
                 "A short weekly summary of what was blocked.", this::askNotificationPermission));
         if (BuildFlags.UPDATER_ENABLED) {
-            c.addView(switchRow("Check for app updates", "upd_auto", false,
-                    "Asks GitHub whether a newer VantaDNS release exists. Only the version is compared; "
-                            + "nothing about you is sent. Installing always needs your confirmation.", null));
+            c.addView(label("Updates are required: VantaDNS checks GitHub for a new version when you open "
+                    + "it and about twice a day, and asks you to install it. Only the version is compared; "
+                    + "nothing about you is sent.", 12, DIM, false));
         }
         Button appUpdate = actionButton("Check for app update");
         appUpdate.setOnClickListener(v -> {
@@ -923,6 +954,11 @@ public class MainActivity extends Activity {
             companyBox.addView(companyRow(co.get(i).getKey(), co.get(i).getValue(), max));
     }
 
-    @Override protected void onResume() { super.onResume(); AppUpdater.inForeground = true; ui.post(tick); }
+    @Override protected void onResume() {
+        super.onResume();
+        AppUpdater.inForeground = true;
+        ui.post(tick);
+        AppUpdater.checkOnLaunch(this);
+    }
     @Override protected void onPause() { super.onPause(); AppUpdater.inForeground = false; ui.removeCallbacks(tick); }
 }

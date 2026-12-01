@@ -192,21 +192,57 @@ final class AppUpdater {
         return null;
     }
 
-    /** Cached automatic check on MainActivity.onCreate (at most once per 6 hours). */
+    // ---- Mandatory updates (v3.0+) -------------------------------------------------------
+    // A newer release is remembered in prefs so the "Update required" screen and the home banner
+    // appear immediately on every open, even offline, until the update is installed.
+
+    private static final String P_VER = "upd_pending_ver", P_APK = "upd_pending_apk",
+            P_NAME = "upd_pending_name", P_SHA = "upd_pending_sha", P_NOTES = "upd_pending_notes";
+    /** Network re-check on app open/resume at most this often (GitHub allows 60 req/h per IP). */
+    private static final long RESUME_CHECK_MS = 15L * 60 * 1000;
+    private static AlertDialog requiredDialog;
+    private static Activity requiredOwner;
+
+    static void savePending(Context ctx, ReleaseInfo info) {
+        ctx.getSharedPreferences("vanta", 0).edit()
+                .putString(P_VER, info.version).putString(P_APK, info.apkUrl)
+                .putString(P_NAME, info.apkName).putString(P_SHA, info.shaUrl)
+                .putString(P_NOTES, info.notes).apply();
+    }
+
+    /** The remembered newer release, or null when the installed app is already up to date. */
+    static ReleaseInfo pending(Context ctx) {
+        if (!BuildFlags.UPDATER_ENABLED) return null;
+        SharedPreferences sp = ctx.getSharedPreferences("vanta", 0);
+        String ver = sp.getString(P_VER, null), apk = sp.getString(P_APK, null), sha = sp.getString(P_SHA, null);
+        if (ver == null || apk == null || sha == null) return null;
+        if (compareVersions(ver, currentVersion(ctx)) <= 0) return null;
+        if (!apk.startsWith("https://") || !sha.startsWith("https://")) return null;
+        return new ReleaseInfo(ver, sp.getString(P_NOTES, ""), sp.getString(P_NAME, "update.apk"), apk, sha);
+    }
+
+    /**
+     * Called whenever MainActivity is shown. Re-shows a remembered required update at once, and
+     * re-checks GitHub (throttled) so a newly published release is picked up on the next open.
+     */
     static void checkOnLaunch(Activity activity) {
         if (!BuildFlags.UPDATER_ENABLED) return;
+        ReleaseInfo known = pending(activity);
+        if (known != null) showUpdateDialog(activity, known);
+        refreshBanner(activity);
+
         SharedPreferences sp = activity.getSharedPreferences("vanta", 0);
-        if (!sp.getBoolean("upd_auto", false)) return;
         long last = sp.getLong("upd_last_check", 0);
-        if (System.currentTimeMillis() - last < CHECK_INTERVAL_MS) return;
+        if (System.currentTimeMillis() - last < RESUME_CHECK_MS) return;
 
         new Thread(() -> {
             try {
                 ReleaseInfo info = fetchLatest(activity, true);
                 if (info == null) return;
-                if (sp.getBoolean("upd_skip_" + info.version, false)) return;
+                savePending(activity, info);
                 activity.runOnUiThread(() -> {
                     if (!activity.isFinishing() && !activity.isDestroyed()) {
+                        refreshBanner(activity);
                         showUpdateDialog(activity, info);
                     }
                 });
@@ -214,6 +250,10 @@ final class AppUpdater {
                 L.w("auto update check skipped: " + e.getMessage());
             }
         }, "vanta-upd-check").start();
+    }
+
+    private static void refreshBanner(Activity activity) {
+        if (activity instanceof MainActivity) ((MainActivity) activity).refreshUpdateBanner();
     }
 
     /** Manual check triggered by the user from "Check for app update". */
@@ -241,6 +281,8 @@ final class AppUpdater {
                             "You're on the latest version (v" + currentVersion(activity) + ")",
                             android.widget.Toast.LENGTH_LONG).show();
                 } else {
+                    savePending(activity, found);
+                    refreshBanner(activity);
                     showUpdateDialog(activity, found);
                 }
             });
@@ -250,25 +292,25 @@ final class AppUpdater {
     /** Called from UpdateJob's background thread; never throws. */
     static void backgroundCheck(Context ctx) {
         if (!BuildFlags.UPDATER_ENABLED) return;
-        SharedPreferences sp = ctx.getSharedPreferences("vanta", 0);
-        if (!sp.getBoolean("upd_auto", false)) return;
-        if (Build.VERSION.SDK_INT >= 33
-                && ctx.checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) {
-            return;
-        }
         try {
             ReleaseInfo info = fetchLatest(ctx, true);
-            if (info == null || sp.getBoolean("upd_skip_" + info.version, false)) return;
+            if (info == null) return;
+            savePending(ctx, info); // the app shows "Update required" on next open even if offline
+            if (Build.VERSION.SDK_INT >= 33
+                    && ctx.checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) {
+                return;
+            }
             NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
             if (nm == null) return;
-            nm.createNotificationChannel(new NotificationChannel("updates", "App updates",
-                    NotificationManager.IMPORTANCE_DEFAULT));
+            // New channel id: an existing channel's importance can't be raised after creation.
+            nm.createNotificationChannel(new NotificationChannel("updates_required", "Required app updates",
+                    NotificationManager.IMPORTANCE_HIGH));
             PendingIntent open = PendingIntent.getActivity(ctx, 0,
                     new Intent(ctx, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
-            Notification note = new Notification.Builder(ctx, "updates")
+            Notification note = new Notification.Builder(ctx, "updates_required")
                     .setSmallIcon(R.drawable.ic_stat)
-                    .setContentTitle("VantaDNS v" + info.version + " is available")
-                    .setContentText("Tap to review and install the update.")
+                    .setContentTitle("Update required: VantaDNS v" + info.version)
+                    .setContentText("Tap to install the latest version.")
                     .setContentIntent(open)
                     .setAutoCancel(true)
                     .build();
@@ -278,16 +320,21 @@ final class AppUpdater {
         }
     }
 
+    /**
+     * Blocking "Update required" screen: no Later/skip and not cancelable. Protection keeps
+     * running in the background; only the app UI is held until the update is installed.
+     */
     static void showUpdateDialog(Activity activity, ReleaseInfo info) {
-        String msg = info.notes.isEmpty()
-                ? "A new version of VantaDNS is available."
-                : info.notes;
-        new AlertDialog.Builder(activity, android.R.style.Theme_Material_Dialog_Alert)
-                .setTitle("Update available: v" + info.version)
-                .setMessage(msg)
-                .setPositiveButton("Update", (d, w) -> startDownload(activity, info))
-                .setNegativeButton("Later", (d, w) -> activity.getSharedPreferences("vanta", 0)
-                        .edit().putBoolean("upd_skip_" + info.version, true).apply())
+        if (activity.isFinishing() || activity.isDestroyed()) return;
+        if (requiredDialog != null && requiredOwner == activity && requiredDialog.isShowing()) return;
+        requiredOwner = activity;
+        String notes = info.notes.isEmpty() ? "" : "\n\nWhat's new:\n" + info.notes;
+        requiredDialog = new AlertDialog.Builder(activity, android.R.style.Theme_Material_Dialog_Alert)
+                .setTitle("Update required: v" + info.version)
+                .setMessage("A new version of VantaDNS is available and must be installed to keep "
+                        + "using the app. Ad blocking stays on while you update." + notes)
+                .setCancelable(false)
+                .setPositiveButton("Update now", (d, w) -> startDownload(activity, info))
                 .show();
     }
 
@@ -325,7 +372,10 @@ final class AppUpdater {
                 .setTitle("Updating VantaDNS")
                 .setView(box)
                 .setCancelable(false)
-                .setNegativeButton("Cancel", (d, w) -> cancelled.set(true))
+                .setNegativeButton("Cancel", (d, w) -> {
+                    cancelled.set(true);
+                    showUpdateDialog(activity, info); // the update is mandatory: back to the gate
+                })
                 .show();
 
         new Thread(() -> {
@@ -373,6 +423,7 @@ final class AppUpdater {
                 activity.runOnUiThread(() -> {
                     if (dlg.isShowing()) dlg.dismiss();
                     Toast.makeText(activity, msg, Toast.LENGTH_LONG).show();
+                    showUpdateDialog(activity, info); // let the user retry; no way around it
                 });
             }
         }, "vanta-upd-dl").start();
