@@ -8,7 +8,7 @@
 
 [![Rust CI](https://github.com/vincenzo-afk/VantaDNS/actions/workflows/rust.yml/badge.svg)](https://github.com/vincenzo-afk/VantaDNS/actions/workflows/rust.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![Android App](https://img.shields.io/badge/Android%20App-v1.3-22C55E.svg)](https://github.com/vincenzo-afk/VantaDNS/releases)
+[![Android App](https://img.shields.io/badge/Android%20App-v1.4-22C55E.svg)](https://github.com/vincenzo-afk/VantaDNS/releases)
 [![Platform](https://img.shields.io/badge/platform-Android%208%2B%20%7C%20Linux%20%7C%20macOS%20%7C%20Windows-lightgrey.svg)](https://github.com/vincenzo-afk/VantaDNS)
 
 [**Repository**](https://github.com/vincenzo-afk/VantaDNS) • [**Documentation**](docs/) • [**Report Bug**](https://github.com/vincenzo-afk/VantaDNS/issues) • [**Request Feature**](https://github.com/vincenzo-afk/VantaDNS/issues)

@@ -23,10 +23,11 @@ public class VantaWidget extends AppWidgetProvider {
         if (ACTION_TOGGLE.equals(intent.getAction())) toggle(ctx);
     }
 
-    /** Shared by the widget; turning on needs one-time VPN consent from the app. */
+    /** Shared by the widget; turning on needs disclosure consent and one-time VPN consent from the app. */
     static void toggle(Context ctx) {
         boolean on = BlockerService.running;
-        if (!on && VpnService.prepare(ctx) != null) {
+        boolean disclosed = ctx.getSharedPreferences("vanta", 0).getBoolean("vpn_disclosed", false);
+        if (!on && (!disclosed || VpnService.prepare(ctx) != null)) {
             ctx.startActivity(new Intent(ctx, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             return;
         }
@@ -47,17 +48,23 @@ public class VantaWidget extends AppWidgetProvider {
         boolean on = BlockerService.running, hot = BlockerService.thermalPaused;
         String eco = Power.reason();
         RemoteViews v = new RemoteViews(ctx.getPackageName(), R.layout.widget);
-        String state = hot ? "●  PAUSED · PHONE HOT" : !on ? "●  OFF"
-                : eco != null ? "●  PROTECTED · ECO" : "●  PROTECTED";
+        String state = hot ? "●  PAUSED · PHONE HOT"
+                : !on ? "●  OFF"
+                : BlockerService.strictActive ? "●  PROTECTED · STRICT"
+                : eco != null ? "●  PROTECTED · ECO"
+                : "●  PROTECTED";
         v.setTextViewText(R.id.w_state, state);
         v.setTextColor(R.id.w_state, hot ? 0xFFF59E0B : on ? 0xFF22C55E : 0xFF8B97AD);
-        v.setTextViewText(R.id.w_count, String.format("%,d", Stats.todayBlocked(ctx)));
+        long today = Stats.todayBlocked(ctx), week = Stats.weekBlocked(ctx);
+        v.setTextViewText(R.id.w_count, String.format("%,d", today));
         String top = Stats.topCompany(ctx);
-        v.setTextViewText(R.id.w_sub, "blocked today · " + compact(Stats.weekBlocked(ctx)) + " this week"
-                + (top != null ? " · top: " + top : ""));
-        v.setTextViewText(R.id.w_toggle, on || hot ? "ON" : "OFF");
-        v.setTextColor(R.id.w_toggle, on ? 0xFF22C55E : 0xFFF1F5F9);
-        v.setInt(R.id.w_toggle, "setBackgroundResource", on ? R.drawable.widget_btn_on : R.drawable.widget_btn_off);
+        v.setTextViewText(R.id.w_sub, (!on && !hot && week == 0)
+                ? "Tap button to start blocking"
+                : compact(week) + " this week" + (top != null ? " · top: " + top : ""));
+        v.setTextViewText(R.id.w_toggle, hot ? "HOT" : on ? "ON" : "OFF");
+        v.setTextColor(R.id.w_toggle, hot ? 0xFFF59E0B : on ? 0xFF22C55E : 0xFFF1F5F9);
+        v.setInt(R.id.w_toggle, "setBackgroundResource",
+                hot ? R.drawable.widget_btn_paused : on ? R.drawable.widget_btn_on : R.drawable.widget_btn_off);
         Intent toggle = new Intent(ctx, VantaWidget.class).setAction(ACTION_TOGGLE);
         v.setOnClickPendingIntent(R.id.w_toggle, PendingIntent.getBroadcast(ctx, 0, toggle,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
