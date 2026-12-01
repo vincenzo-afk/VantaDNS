@@ -2,13 +2,32 @@ package com.vantadns.app;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.PendingIntent;
+import android.content.ActivityNotFoundException;
 import android.content.Context;
+import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
+import android.content.pm.PackageInstaller;
+import android.net.Uri;
+import android.os.Build;
+import android.provider.Settings;
+import android.widget.LinearLayout;
+import android.widget.ProgressBar;
+import android.widget.TextView;
+import android.widget.Toast;
 import java.io.BufferedReader;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.security.MessageDigest;
+import java.util.Locale;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -23,7 +42,11 @@ final class AppUpdater {
     private static final String ACCEPT_GITHUB = "application/vnd.github+json";
     private static final long CHECK_INTERVAL_MS = 6L * 60 * 60 * 1000;
     private static final int TIMEOUT_MS = 10_000;
+    private static final int DOWNLOAD_READ_TIMEOUT_MS = 30_000;
     private static final int MAX_NOTES_CHARS = 600;
+    private static final int MAX_REDIRECTS = 5;
+    private static final long MAX_APK_BYTES = 100L * 1024 * 1024;
+    static volatile boolean inForeground;
 
     static final class ReleaseInfo {
         final String version;
@@ -234,8 +257,197 @@ final class AppUpdater {
     }
 
     static void startDownload(Activity activity, ReleaseInfo info) {
-        android.widget.Toast.makeText(activity, "Downloading v" + info.version + "...",
-                android.widget.Toast.LENGTH_SHORT).show();
+        if (!activity.getPackageManager().canRequestPackageInstalls()) {
+            Toast.makeText(activity,
+                    "Allow installs from this source, then come back and tap Update again.",
+                    Toast.LENGTH_LONG).show();
+            try {
+                activity.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        Uri.parse("package:" + activity.getPackageName())));
+            } catch (ActivityNotFoundException e) {
+                Toast.makeText(activity, "Open Settings to allow unknown app installs.", Toast.LENGTH_LONG).show();
+            }
+            return;
+        }
+
+        float dp = activity.getResources().getDisplayMetrics().density;
+        int pad = (int) (20 * dp);
+        LinearLayout box = new LinearLayout(activity);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(pad, pad, pad, pad);
+        TextView status = new TextView(activity);
+        status.setText("Downloading v" + info.version + "...");
+        status.setTextSize(14);
+        box.addView(status);
+        ProgressBar bar = new ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal);
+        bar.setIndeterminate(true);
+        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-1, -2);
+        bp.topMargin = (int) (12 * dp);
+        box.addView(bar, bp);
+
+        AtomicBoolean cancelled = new AtomicBoolean(false);
+        AlertDialog dlg = new AlertDialog.Builder(activity)
+                .setTitle("Updating VantaDNS")
+                .setView(box)
+                .setCancelable(false)
+                .setNegativeButton("Cancel", (d, w) -> cancelled.set(true))
+                .show();
+
+        new Thread(() -> {
+            File apk = apkFile(activity);
+            if (apk.exists()) apk.delete();
+            try {
+                String expectedSha = downloadSha256(info.shaUrl);
+                String actualSha = downloadApk(info.apkUrl, apk, cancelled, (read, total) ->
+                        activity.runOnUiThread(() -> {
+                            if (total > 0) {
+                                bar.setIndeterminate(false);
+                                bar.setMax(100);
+                                bar.setProgress((int) ((read * 100L) / total));
+                                status.setText(String.format(Locale.US, "Downloading v%s (%.1f / %.1f MB)",
+                                        info.version, read / 1048576.0, total / 1048576.0));
+                            } else {
+                                status.setText(String.format(Locale.US, "Downloading v%s (%.1f MB)",
+                                        info.version, read / 1048576.0));
+                            }
+                        }));
+                if (cancelled.get()) {
+                    apk.delete();
+                    return;
+                }
+                if (!expectedSha.equalsIgnoreCase(actualSha)) {
+                    apk.delete();
+                    throw new Exception("Checksum mismatch; update aborted.");
+                }
+                activity.runOnUiThread(() -> status.setText("Starting installer..."));
+                installApk(activity, apk, info.version);
+                activity.runOnUiThread(() -> {
+                    if (dlg.isShowing()) dlg.dismiss();
+                });
+            } catch (Exception e) {
+                apk.delete();
+                if (cancelled.get()) return;
+                String msg = e.getMessage() != null ? e.getMessage() : "Download failed";
+                L.w("app update download/install failed: " + msg);
+                activity.runOnUiThread(() -> {
+                    if (dlg.isShowing()) dlg.dismiss();
+                    Toast.makeText(activity, msg, Toast.LENGTH_LONG).show();
+                });
+            }
+        }, "vanta-upd-dl").start();
+    }
+
+    private static File apkFile(Context ctx) {
+        File dir = ctx.getExternalFilesDir(null);
+        if (dir == null) dir = ctx.getCacheDir();
+        return new File(dir, "update.apk");
+    }
+
+    private interface Progress {
+        void onProgress(long read, long total);
+    }
+
+    /** Opens an HTTPS URL, following up to MAX_REDIRECTS HTTPS-only hops without leaking extra headers. */
+    private static HttpURLConnection openHttps(String startUrl, int readTimeoutMs) throws Exception {
+        String current = startUrl;
+        for (int hop = 0; hop <= MAX_REDIRECTS; hop++) {
+            if (!current.startsWith("https://")) {
+                throw new Exception("Refused non-HTTPS URL");
+            }
+            HttpURLConnection conn = (HttpURLConnection) new URL(current).openConnection();
+            conn.setConnectTimeout(TIMEOUT_MS);
+            conn.setReadTimeout(readTimeoutMs);
+            conn.setInstanceFollowRedirects(false);
+            conn.setRequestProperty("User-Agent", USER_AGENT);
+            conn.setRequestProperty("Accept", "*/*");
+            int code = conn.getResponseCode();
+            if (code == 200) return conn;
+            if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
+                String loc = conn.getHeaderField("Location");
+                conn.disconnect();
+                if (loc == null || loc.isEmpty()) throw new Exception("Empty redirect");
+                current = new URL(new URL(current), loc).toString();
+                continue;
+            }
+            conn.disconnect();
+            throw new Exception("HTTP " + code);
+        }
+        throw new Exception("Too many redirects");
+    }
+
+    private static String downloadSha256(String shaUrl) throws Exception {
+        HttpURLConnection conn = openHttps(shaUrl, TIMEOUT_MS);
+        try (BufferedReader r = new BufferedReader(new InputStreamReader(conn.getInputStream(), "UTF-8"))) {
+            String line = r.readLine();
+            if (line == null) throw new Exception("Empty checksum file");
+            String hash = line.trim().split("\\s+")[0];
+            if (!hash.matches("[0-9a-fA-F]{64}")) throw new Exception("Invalid checksum format");
+            return hash;
+        } finally {
+            conn.disconnect();
+        }
+    }
+
+    private static String downloadApk(String apkUrl, File dest, AtomicBoolean cancelled, Progress cb) throws Exception {
+        HttpURLConnection conn = openHttps(apkUrl, DOWNLOAD_READ_TIMEOUT_MS);
+        try {
+            long total = conn.getContentLengthLong();
+            if (total > MAX_APK_BYTES) throw new Exception("Update file too large");
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
+            byte[] buf = new byte[16384];
+            long readTotal = 0;
+            long lastUi = 0;
+            try (InputStream in = conn.getInputStream();
+                 FileOutputStream out = new FileOutputStream(dest)) {
+                for (int n; (n = in.read(buf)) > 0; ) {
+                    if (cancelled.get()) return "";
+                    readTotal += n;
+                    if (readTotal > MAX_APK_BYTES) throw new Exception("Update file too large");
+                    md.update(buf, 0, n);
+                    out.write(buf, 0, n);
+                    long now = System.currentTimeMillis();
+                    if (now - lastUi >= 150) {
+                        lastUi = now;
+                        cb.onProgress(readTotal, total);
+                    }
+                }
+            }
+            cb.onProgress(readTotal, total);
+            byte[] digest = md.digest();
+            StringBuilder hex = new StringBuilder(64);
+            for (byte b : digest) hex.append(String.format(Locale.US, "%02x", b & 0xff));
+            return hex.toString();
+        } finally {
+            conn.disconnect();
+        }
+    }
+
+    private static void installApk(Context ctx, File apk, String version) throws Exception {
+        PackageInstaller pi = ctx.getPackageManager().getPackageInstaller();
+        PackageInstaller.SessionParams params =
+                new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+        int sessionId = pi.createSession(params);
+        PackageInstaller.Session session = null;
+        try {
+            session = pi.openSession(sessionId);
+            try (InputStream in = new FileInputStream(apk);
+                 OutputStream out = session.openWrite("VantaDNS.apk", 0, apk.length())) {
+                byte[] buf = new byte[16384];
+                for (int n; (n = in.read(buf)) > 0; ) out.write(buf, 0, n);
+                session.fsync(out);
+            }
+            Intent cb = new Intent(ctx, InstallReceiver.class).putExtra("version", version);
+            int flags = Build.VERSION.SDK_INT >= 31
+                    ? PendingIntent.FLAG_MUTABLE | PendingIntent.FLAG_UPDATE_CURRENT
+                    : PendingIntent.FLAG_UPDATE_CURRENT;
+            PendingIntent pending = PendingIntent.getBroadcast(ctx, sessionId, cb, flags);
+            session.commit(pending.getIntentSender());
+        } catch (Exception e) {
+            if (session != null) session.abandon();
+            throw e;
+        } finally {
+            if (session != null) session.close();
+        }
     }
 
     private static final class HttpQuietException extends Exception {
