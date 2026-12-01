@@ -518,8 +518,6 @@ where
 async fn build_tls_acceptor(
     config: &ServerConfig,
 ) -> Result<Option<TlsAcceptor>, Box<dyn std::error::Error>> {
-
-
     let cert_path = config
         .tls_cert_path
         .as_deref()
