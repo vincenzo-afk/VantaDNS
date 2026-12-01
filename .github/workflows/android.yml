@@ -1,0 +1,78 @@
+name: Android CI & Release
+
+on:
+  push:
+    branches: [ "main" ]
+    tags: [ "app-v*" ]
+  pull_request:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository with submodules
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Python 3
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+
+      - name: Set up Android SDK & NDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install build-tools 35.0.0, android-35, and NDK
+        run: |
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "build-tools;35.0.0" "platforms;android-35" "ndk;27.2.12479018"
+
+      - name: Build Android APK (UPDATER=0 Play variant check)
+        run: UPDATER=0 bash android/build.sh
+
+      - name: Build Android APK (UPDATER=1)
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.KS_PASS }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.KEY_PASS }}
+        run: |
+          if [[ -n "${KEYSTORE_BASE64:-}" ]]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > /tmp/vanta-release.jks
+            export KEYSTORE=/tmp/vanta-release.jks
+          fi
+          bash android/build.sh
+          VER="$(sed -n 's/.*android:versionName="\([^"]*\)".*/\1/p' android/AndroidManifest.xml | head -n1)"
+          cp android/build/VantaDNS.apk "android/build/VantaDNS-${VER}.apk"
+          (cd android/build && sha256sum "VantaDNS-${VER}.apk" > "VantaDNS-${VER}.apk.sha256")
+          rm -f /tmp/vanta-release.jks
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: VantaDNS-apk
+          path: |
+            android/build/VantaDNS-*.apk
+            android/build/VantaDNS-*.apk.sha256
+
+      - name: Publish GitHub Release on app-v* tag (when release keystore secret is set)
+        if: startsWith(github.ref, 'refs/tags/app-v') && env.HAS_KEYSTORE == 'true'
+        env:
+          HAS_KEYSTORE: ${{ secrets.KEYSTORE_BASE64 != '' }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          gh release create "$TAG" android/build/VantaDNS-*.apk android/build/VantaDNS-*.apk.sha256 \
+            --title "VantaDNS ${TAG#app-}" \
+            --notes "Release ${TAG}" || \
+          gh release upload "$TAG" android/build/VantaDNS-*.apk android/build/VantaDNS-*.apk.sha256 --clobber
