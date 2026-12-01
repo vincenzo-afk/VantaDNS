@@ -80,17 +80,15 @@ graph TD
 
 ## <a name="tech-stack"></a>Tech Stack
 
-### Backend (Rust Core)
-*   **Language**: Rust 2021 Edition
-*   **Runtime**: [Tokio 1.38](https://tokio.rs/) (Full async stack)
-*   **Networking**: `tokio-rustls 0.26`, `rustls-pemfile 2.0`
-*   **Data Handling**: `serde 1.0`, `toml 0.8`, `ahash 0.8`
-*   **CLI & Logging**: `clap 4.5`, `tracing 0.1`
+### Android App (Primary Route — `android/`)
+*   **Language**: Plain Java 11 (no Gradle, no AndroidX, no Kotlin)
+*   **Build**: Raw Android SDK (`aapt2`, `javac`, `d8`, `zipalign`, `apksigner`)
+*   **Native Tunnel**: `hev-socks5-tunnel` via Android NDK (`ndk-build`) for Ad-Strict mode
+*   **Filtering**: 64-bit FNV-1a sorted hash table + CNAME uncloaking + TLS SNI inspection
 
-### Helper Layer (Python/Bash)
-*   **Forwarder**: Python 3 (Async UDP listener)
-*   **Management**: Bash (Automation and installation scripts)
-*   **Platform**: [Termux](https://termux.dev/) (Android Linux environment)
+### Optional Rust DNS Core (`dns-core/`) & Scripts (`phone/`)
+*   **Language**: Rust 2021 Edition (`tokio`, `tokio-rustls`, `ahash`, `clap`)
+*   **Helper Layer**: Python 3 & Bash scripts for Termux / server / container deployments
 
 ---
 
