@@ -202,8 +202,13 @@ VantaDNS/
 
 ## <a name="testing"></a>Testing
 
-VantaDNS includes a comprehensive test suite covering unit logic and integration scenarios.
+### Android App (On-Device Verification)
+```bash
+# With USB debugging enabled and VantaDNS protection ON:
+bash android/tools/device_test.sh
+```
 
+### Rust DNS Core
 ```bash
 cd dns-core
 # Run all unit tests
