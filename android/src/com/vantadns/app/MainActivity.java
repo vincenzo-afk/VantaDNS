@@ -122,6 +122,7 @@ public class MainActivity extends Activity {
         });
         sv.addView(root);
         setContentView(sv);
+        AppUpdater.checkOnLaunch(this);
     }
 
     // ---- sections ---------------------------------------------------------------------------
@@ -279,6 +280,25 @@ public class MainActivity extends Activity {
                 "Catches trackers hiding behind first-party names (metrics.site.com → tracker).", null));
         c.addView(switchRow("Weekly digest notification", "digest", true,
                 "A short weekly summary of what was blocked.", this::askNotificationPermission));
+        if (BuildFlags.UPDATER_ENABLED) {
+            c.addView(switchRow("Check for app updates", "upd_auto", true,
+                    "Asks GitHub whether a newer VantaDNS release exists. Only the version is compared; "
+                            + "nothing about you is sent. Installing always needs your confirmation.", null));
+        }
+        Button appUpdate = actionButton("Check for app update");
+        appUpdate.setOnClickListener(v -> {
+            if (!BuildFlags.UPDATER_ENABLED) {
+                openPlayStore();
+                return;
+            }
+            appUpdate.setEnabled(false);
+            appUpdate.setText("Checking for update...");
+            AppUpdater.checkManual(this, () -> {
+                appUpdate.setEnabled(true);
+                appUpdate.setText("Check for app update");
+            });
+        });
+        c.addView(appUpdate);
         Button backup = actionButton("Back up settings to a file");
         backup.setOnClickListener(v -> startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT)
                 .addCategory(Intent.CATEGORY_OPENABLE).setType("application/json")
@@ -301,6 +321,20 @@ public class MainActivity extends Activity {
         });
         c.addView(github);
         return c;
+    }
+
+    private void openPlayStore() {
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW,
+                    android.net.Uri.parse("market://details?id=" + getPackageName())));
+        } catch (android.content.ActivityNotFoundException e) {
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW,
+                        android.net.Uri.parse("https://play.google.com/store/apps/details?id=" + getPackageName())));
+            } catch (android.content.ActivityNotFoundException e2) {
+                toast("No app store or browser found");
+            }
+        }
     }
 
     private void askNotificationPermission() {
