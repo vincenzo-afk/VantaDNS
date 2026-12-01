@@ -168,6 +168,7 @@ impl tokio_rustls::rustls::client::danger::ServerCertVerifier for SkipVerify {
 }
 
 #[test]
+#[ignore = "requires a running VantaDNS instance"]
 fn tcp_resolution_google() {
     let resp = block_on(dot_query_tcp("google.com"));
     assert!(
@@ -178,6 +179,7 @@ fn tcp_resolution_google() {
 }
 
 #[test]
+#[ignore = "requires a running VantaDNS instance"]
 fn tcp_blocked_domain() {
     let resp = block_on(dot_query_tcp("doubleclick.net"));
     assert!(
@@ -188,6 +190,7 @@ fn tcp_blocked_domain() {
 }
 
 #[test]
+#[ignore = "requires a running VantaDNS instance"]
 fn tls_resolution_google() {
     let resp = block_on(dot_query_tls("google.com"));
     assert!(
@@ -198,6 +201,7 @@ fn tls_resolution_google() {
 }
 
 #[test]
+#[ignore = "requires a running VantaDNS instance"]
 fn tls_blocked_domain() {
     let resp = block_on(dot_query_tls("doubleclick.net"));
     assert!(
