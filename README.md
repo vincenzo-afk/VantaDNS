@@ -52,14 +52,14 @@ System-wide ad blocking on Android usually requires rooting, third-party VPN pro
 
 ## <a name="key-features"></a>Key Features
 
-*   🚀 **Extreme Performance**: Built with async Rust (Tokio), providing sub-millisecond response times through a high-speed radix trie matching engine.
-*   🛡️ **Massive Rule Coverage**: Supports over 800,000 blocking rules from premium sources including OISD, Hagezi Pro++, StevenBlack, and 1Hosts Lite.
-*   📦 **Versatile Parsing**: Native support for AdGuard (`||domain^`), Adblock Plus, wildcard (`*.domain`), and standard hosts file formats.
-*   🔐 **DNS-over-TLS (DoT)**: Optional RFC 7858 compliant TLS listener for secure, encrypted DNS resolution.
-*   🧠 **Intelligent Caching**: Configurable LRU (Least Recently Used) cache with smart TTL clamping to minimize upstream latency.
-*   📱 **Zero Root Required**: Utilizes a specialized UDP forwarder to operate within Termux's unprivileged environment.
-*   🔁 **Reboot Resilient**: Integrated with `Termux:Boot` for automatic background startup after device reboots.
-*   🎯 **One-Tap Control**: Home-screen widget support via `Termux:Widget` for instant toggling of ad-blocking services.
+*   🛡️ **Native Local-VPN App (No Root)**: Filters DNS on-device via Android `VpnService` with zero-wakeup `poll()` packet handling.
+*   🔐 **Encrypted Upstream DNS**: Routes allowed lookups over DoH / DoT to Cloudflare, Google, or Quad9 with automatic latency racing.
+*   🎯 **Ad-Strict Full-Tunnel Mode**: Optional `hev-socks5-tunnel` native full-tunnel filtering for selected apps (DNS, IP map, TLS SNI, and forced DoT/DNS capture).
+*   🕵️ **CNAME Uncloaking & Bypass Guard**: Catches first-party tracker aliases and blocks hidden app DoH/DoT bypasses.
+*   🎭 **Anti-Profiling & Leak Detection**: Optional decoy queries, DNS data-leak heuristics, and per-app bypass rules.
+*   🔋 **Eco & Thermal Protection**: Automatically enters eco mode on low battery/battery saver and pauses protection if the phone gets critically hot.
+*   🔄 **In-App Updater & Weekly Blocklist Refresh**: SHA-256 verified APK updates from GitHub Releases (`app-v*`) plus automatic weekly HaGeZi blocklist updates on Wi-Fi.
+*   📱 **Widget, Quick Tile & Backup**: Home-screen widget, Quick Settings tile, weekly digest notification, and JSON settings backup/restore.
 
 ---
 
