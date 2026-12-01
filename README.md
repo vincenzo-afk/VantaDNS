@@ -189,15 +189,14 @@ VantaDNS/
 
 ## <a name="features-roadmap"></a>Features & Roadmap
 
-*   [x] High-performance Rust filtering engine
-*   [x] Sub-millisecond Radix Trie matching
-*   [x] DNS-over-TLS (DoT) support
-*   [x] Multi-format blocklist parsing
-*   [x] Automated Termux deployment
-*   [x] One-tap home screen toggle
-*   [ ] Web-based dashboard for statistics
-*   [ ] DNS-over-HTTPS (DoH) support
-*   [ ] Dynamic per-client filtering rules
+*   [x] Native Android local-VPN app (`android/`) with no root required
+*   [x] Encrypted upstream DNS over DoH and DoT (Cloudflare, Google, Quad9)
+*   [x] Ad-Strict full-tunnel mode (`hev-socks5-tunnel`) + TLS SNI filtering
+*   [x] CNAME uncloaking, hidden DoH/DoT bypass guard, and leak detection
+*   [x] Home-screen widget, Quick Settings tile, and JSON backup/restore
+*   [x] SHA-256 verified in-app updater via GitHub Releases (`app-v*`)
+*   [x] Optional Rust DNS filtering engine (`dns-core/`) for server/Termux
+*   [ ] Per-app custom DNS rules
 
 ---
 
