@@ -67,16 +67,13 @@ System-wide ad blocking on Android usually requires rooting, third-party VPN pro
 
 ```mermaid
 graph TD
-    A[Android Apps] -->|DNS Query| B[Android System DNS]
-    B -->|127.0.0.1:5353| C[UDP Forwarder Script]
-    C -->|Local Forward| D[VantaDNS Core :8533]
-    D -->|Check Cache| E{Cache Hit?}
-    E -- Yes --> F[Return Cached Result]
-    E -- No --> G{Filter Engine}
-    G -- Blocked --> H[Return NXDOMAIN]
-    G -- Allowed --> I[Upstream Forwarder]
-    I -->|TCP/UDP| J[Cloudflare/Google/Quad9]
-    J -->|Response| K[Update Cache & Return]
+    A[Android Apps] -->|DNS Query| B[Local VpnService Tunnel]
+    B --> C{Blocklist / CNAME / Bypass Guard}
+    C -- Blocked --> D[Return 0.0.0.0 / NXDOMAIN]
+    C -- Allowed --> E[Encrypted Resolver Cache]
+    E -- Cache Hit --> F[Instant Reply]
+    E -- Cache Miss --> G[DoH / DoT Upstream]
+    G -->|Cloudflare / Google / Quad9| H[Update Cache & Reply]
 ```
 
 ---
