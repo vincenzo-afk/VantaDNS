@@ -326,3 +326,19 @@ nslookup -type=AAAA google.com 127.0.0.1
 # Resolve with specific server without using system config
 Resolve-DnsName -Name google.com -Server 127.0.0.1 -Type A
 ```
+
+---
+
+## Android App: In-App Updater & Signing
+
+### "This update is signed with a different key; uninstall and reinstall once"
+- **Cause:** The installed APK was signed with a debug keystore (or a different release keystore) than the new release APK.
+- **Fix:** Uninstall VantaDNS once, install the release-signed APK, and future `app-v*` updates signed with the same release keystore will install in place.
+
+### "Checksum mismatch; update aborted."
+- **Cause:** The downloaded APK's SHA-256 digest did not match the `.sha256` asset on GitHub Releases.
+- **Fix:** The app automatically deletes the file and refuses to install. Re-run `android/release.sh` if the release asset was corrupted.
+
+### Android asks for "Install unknown apps" permission
+- **Cause:** Required on Android 8+ before `PackageInstaller` can install self-updates (`REQUEST_INSTALL_PACKAGES`).
+- **Fix:** Allow installs from VantaDNS in the system prompt, return to the app, and tap **Update** again.
