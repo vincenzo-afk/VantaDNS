@@ -92,49 +92,31 @@ graph TD
 
 ---
 
-## <a name="getting-started"></a>Getting Started
+## <a name="getting-started"></a>Getting Started — Android App (Main Route)
 
 ### <a name="prerequisites"></a>Prerequisites
 
 | Component | Requirement | Note |
 | :--- | :--- | :--- |
-| **Termux** | Latest Version | Use F-Droid or GitHub builds; Play Store version is obsolete. |
-| **Termux:Boot** | Latest Version | Required for autostart functionality. |
-| **Termux:Widget** | Optional | Recommended for home-screen control. |
-| **Android OS** | 7.0 or higher | Compatible with ARM64 devices. |
-| **Storage** | ~100 MB | For binary, blocklists, and cache storage. |
+| **Android OS** | 8.0 (API 26) or higher | No root required. |
+| **Private DNS** | Set to **Off** | `Settings > Network > Private DNS > Off` for full coverage. |
+| **Build Tools** *(source builds only)* | JDK 11+, Android SDK (build-tools `35.0.0`, `android-35`), NDK, Python 3 | No Gradle needed. |
 
-### <a name="installation-android"></a>Installation — Android (No Root)
+### <a name="installation-android"></a>Install APK
 
-To install VantaDNS on your phone, execute the following commands in Termux:
+1. Download the latest `VantaDNS-<version>.apk` from [GitHub Releases](https://github.com/vincenzo-afk/VantaDNS/releases) (look for `app-v*` releases).
+2. Install the APK and open **VantaDNS**.
+3. Tap the power button and grant the Android VPN permission.
+4. *(Recommended)* Enable **Always-on VPN** in `Settings > Network > VPN > VantaDNS`.
+5. Future updates can be checked and installed directly inside **More → Check for app update** (SHA-256 verified).
 
-```bash
-# 1. Update system and install dependencies
-pkg update -y && pkg install -y git python bind-tools unzip
-
-# 2. Clone the VantaDNS repository
-git clone https://github.com/vincenzo-afk/VantaDNS.git
-
-# 3. Execute the automated installer
-bash ~/VantaDNS/phone/install.sh
-
-# 4. Start the VantaDNS service
-bash ~/VantaDNS/phone/vanta-vpn.sh start
-```
-
-### <a name="installation-source"></a>Installation — From Source
-
-For developers wishing to build from source:
+### <a name="installation-source"></a>Build Android App from Source
 
 ```bash
-# Install Rust toolchain
-curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
-source $HOME/.cargo/env
-
-# Clone and build
-git clone https://github.com/vincenzo-afk/VantaDNS.git
-cd VantaDNS/dns-core
-cargo build --release
+git clone --recurse-submodules https://github.com/vincenzo-afk/VantaDNS.git
+cd VantaDNS/android
+./build.sh
+# Output: android/build/VantaDNS.apk
 ```
 
 ---
