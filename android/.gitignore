@@ -1,3 +1,6 @@
 build/
 assets/
 build-native/
+*.jks
+*.keystore
+*.p12
