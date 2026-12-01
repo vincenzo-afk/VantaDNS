@@ -121,58 +121,32 @@ cd VantaDNS/android
 
 ---
 
-## <a name="configuration"></a>Configuration
+## <a name="alternative-routes"></a>Alternative Routes (Termux & Rust Core)
 
-VantaDNS is configured via a `vanta-dns.toml` file. The phone-specific configuration is located at `phone/phone-vanta-dns.toml`.
+If you prefer running VantaDNS as a standalone Rust DNS server (`dns-core/`) on Linux, Docker, cloud, or Termux (`phone/`):
 
-```toml
-[server]
-bind_addr = "127.0.0.1:8533"
-upstreams = [
-    "tcp:1.1.1.1:53",
-    "tcp:8.8.8.8:53",
-    "udp:9.9.9.9:53"
-]
-block_mode = "nxdomain"
+<details>
+<summary>Termux CLI setup & Rust core build instructions</summary>
 
-[cache]
-capacity = 50000
-min_ttl_secs = 60
-max_ttl_secs = 86400
-
-[filter]
-blocklist_paths = [
-    "$HOME/VantaDNS/config/blocklists/oisd-big.txt",
-    "$HOME/VantaDNS/config/blocklists/hagezi-pro-plus.txt"
-]
-```
-
----
-
-## <a name="usage"></a>Usage
-
-### Service Management
+### Termux (Secondary / Legacy CLI Route)
 
 ```bash
-# Start all VantaDNS components
+pkg update -y && pkg install -y git python bind-tools unzip
+git clone https://github.com/vincenzo-afk/VantaDNS.git
+bash ~/VantaDNS/phone/install.sh
 bash ~/VantaDNS/phone/vanta-vpn.sh start
-
-# Stop all VantaDNS components
-bash ~/VantaDNS/phone/vanta-vpn.sh stop
-
-# Check the current status
-bash ~/VantaDNS/phone/vanta-vpn.sh status
 ```
 
-### Manual Verification
+### Build Rust DNS Core (`dns-core/`)
 
 ```bash
-# Test blocking (should return NXDOMAIN)
-dig @127.0.0.1 -p 8533 doubleclick.net
-
-# Test resolution (should return an IP address)
-dig @127.0.0.1 -p 8533 google.com
+cd dns-core
+cargo build --release
 ```
+
+Configuration template: `phone/phone-vanta-dns.toml` (or `config/docker-vanta-dns.toml`).
+
+</details>
 
 ---
 
