@@ -277,6 +277,27 @@ While optimized for Android, VantaDNS can be deployed in various environments:
 *   **Docker**: A `Dockerfile` is provided for containerized deployment.
 *   **Cloud**: Compatible with Fly.io and Render (see `docs/cloud-deployment.md`).
 
+### Android App Signing & Release Flow (`android/`)
+
+Android only allows an in-place app update when the new APK is signed with the **same** signing key and has a strictly higher `android:versionCode`.
+
+1. **Create a release keystore (once):**
+   ```bash
+   keytool -genkeypair -v -keystore vanta-release.jks -alias vanta \
+     -keyalg RSA -keysize 2048 -validity 10000
+   ```
+   > **WARNING — BACK IT UP:** Keep `vanta-release.jks` and its passwords in a secure offline backup (never commit `.jks`, `.keystore`, or `.p12` files). Losing the keystore means nobody can ever update existing installs without uninstalling first.
+   > Anyone currently running a debug-signed build must uninstall and reinstall once to switch to release-signed builds.
+
+2. **Release checklist (a `git push` alone does not update users):**
+   - Bump **both** `android:versionName` and `android:versionCode` in `android/AndroidManifest.xml`.
+   - Build and checksum with `android/release.sh` (Git Bash on Windows or Linux/macOS):
+     ```bash
+     KEYSTORE=/path/to/vanta-release.jks KS_PASS=... KEY_ALIAS=vanta KEY_PASS=... ./android/release.sh
+     ```
+   - Publish the GitHub Release using the printed `gh release create app-v<ver> ...` command (app tags use `app-v<ver>`; `v*` tags are reserved for the Rust DNS core).
+   - For Play Store builds without self-update permission/UI, build with `UPDATER=0 ./android/build.sh`.
+
 ---
 
 ## <a name="contributing"></a>Contributing

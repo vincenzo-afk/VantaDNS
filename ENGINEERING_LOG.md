@@ -131,3 +131,12 @@ Created `dns-core/` standalone Rust project containing:
   (Fly TLS handler on 853), render.yaml (alternative), config/docker-vanta-dns.toml,
   tests/dot_integration.rs (TCP + TLS against live server), docs/cloud-deployment.md.
 - All unit tests pass; integration test passes TCP/TLS resolution + blocking.
+
+---
+
+## 2026-12-01 — Android In-App Updater & Release Signing (`feat/app-update`)
+
+- **UI & Preferences**: Added `My GitHub` button, `Check for app update` button, and `Check for app updates` (`upd_auto`, default on) switch to `MainActivity.settingsCard()`. Excluded `upd_*` keys from `backupKey()`. Updated `showTransparency()` to document GitHub version checks/downloads and `REQUEST_INSTALL_PACKAGES`.
+- **Update Check & Integrity**: Added `AppUpdater` using `HttpURLConnection` + `org.json` against `/repos/vincenzo-afk/VantaDNS/releases?per_page=15`, filtering `app-v*` non-draft/non-prerelease entries with matching `.apk` and `.sha256` assets. Enforced HTTPS-only manual redirects (max 5 hops, forwarding only `User-Agent` and `Accept`), 100 MB size cap, and SHA-256 verification before `PackageInstaller` (`MODE_FULL_INSTALL`).
+- **Installer & Background Hook**: Added non-exported `InstallReceiver` with `STATUS_PENDING_USER_ACTION` notification fallback when not in foreground or `startActivity` fails, quiet `STATUS_SUCCESS`, and human-readable `STATUS_FAILURE_*` messages. Hooked `AppUpdater.backgroundCheck(this)` into `UpdateJob` with `POST_NOTIFICATIONS` and `upd_auto` guards.
+- **Build & Release**: Added `UPDATER` env switch (`BuildFlags.java` + filtered `build/AndroidManifest.xml`), `KEY_ALIAS` / `KEY_PASS` signing support and debug-keystore warning in `android/build.sh`, `.gitattributes` (`*.sh text eol=lf`), keystore ignores in `android/.gitignore`, and `android/release.sh`.
