@@ -827,6 +827,6 @@ public class MainActivity extends Activity {
             companyBox.addView(companyRow(co.get(i).getKey(), co.get(i).getValue(), max));
     }
 
-    @Override protected void onResume() { super.onResume(); ui.post(tick); }
-    @Override protected void onPause() { super.onPause(); ui.removeCallbacks(tick); }
+    @Override protected void onResume() { super.onResume(); AppUpdater.inForeground = true; ui.post(tick); }
+    @Override protected void onPause() { super.onPause(); AppUpdater.inForeground = false; ui.removeCallbacks(tick); }
 }
