@@ -311,6 +311,9 @@ public class MainActivity extends Activity {
         Button about = actionButton("Privacy & open source");
         about.setOnClickListener(v -> showTransparency());
         c.addView(about);
+        Button licenses = actionButton("Third-party licenses");
+        licenses.setOnClickListener(v -> Legal.showLicenses(this));
+        c.addView(licenses);
         Button github = actionButton("My GitHub");
         github.setOnClickListener(v -> {
             try {
@@ -361,6 +364,9 @@ public class MainActivity extends Activity {
                         ? ", install permission (only used when you tap Update, to install a new VantaDNS from GitHub. Android always asks you to confirm)."
                         : ".")
                 + "\n\n"
+                + "Disclaimer: Provided \"as is\" without warranty. Blocking ads and trackers may break "
+                + "some apps, and VantaDNS is not a security guarantee.\n\n"
+                + "Contact: " + Legal.CONTACT_EMAIL + "\n"
                 + "Do not trust us, check the code:\ngithub.com/vincenzo-afk/VantaDNS (MIT license)", 14, TEXT, false);
         t.setPadding(px(22), px(16), px(22), px(8));
         ScrollView sv = new ScrollView(this);
@@ -725,6 +731,14 @@ public class MainActivity extends Activity {
     }
 
     private void start() {
+        if (!prefs().getBoolean("vpn_disclosed", false)) {
+            Legal.showVpnDisclosure(this, this::startVpn);
+            return;
+        }
+        startVpn();
+    }
+
+    private void startVpn() {
         Intent consent = VpnService.prepare(this);
         if (consent != null) startActivityForResult(consent, 1);
         else onActivityResult(1, RESULT_OK, null);
