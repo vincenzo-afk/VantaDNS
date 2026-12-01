@@ -7,8 +7,7 @@ We currently support and provide security updates for the following versions of 
 | Version | Supported |
 | :--- | :--- |
 | 1.2.x (Android App, `app-v*`) | ✅ Yes |
-| 0.2.x (Rust DNS Core, `v*`) | ✅ Yes |
-| < 0.2.0 | ❌ No |
+| Older Android builds | ❌ No |
 
 ## Reporting a Vulnerability
 

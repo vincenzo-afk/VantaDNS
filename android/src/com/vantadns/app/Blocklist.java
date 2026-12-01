@@ -107,22 +107,43 @@ final class Blocklist {
 
     /** Streams a domain list into a gzip file in app storage; keeps the old file on failure. */
     private static void download(Context ctx, String url, String file, int minLines) throws Exception {
+        if (!url.startsWith("https://")) throw new Exception("refused non-HTTPS list URL");
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
         c.setConnectTimeout(10000);
         c.setReadTimeout(30000);
-        if (c.getResponseCode() != 200) throw new Exception("HTTP " + c.getResponseCode());
+        c.setInstanceFollowRedirects(false); // the CDN URL is final; never follow elsewhere
         File tmp = new File(ctx.getFilesDir(), file + ".tmp");
         int lines = 0;
-        try (BufferedReader r = new BufferedReader(new InputStreamReader(c.getInputStream()), 65536);
-             GZIPOutputStream o = new GZIPOutputStream(new FileOutputStream(tmp), 65536)) {
-            String line;
-            while ((line = r.readLine()) != null) {
-                line = line.trim().toLowerCase();
-                if (line.isEmpty() || line.charAt(0) == '#') continue;
-                if (line.startsWith("*.")) line = line.substring(2);
-                o.write((line + "\n").getBytes("UTF-8"));
-                lines++;
+        long bytes = 0;
+        try {
+            if (c.getResponseCode() != 200) throw new Exception("HTTP " + c.getResponseCode());
+            try (InputStream in = c.getInputStream();
+                 GZIPOutputStream o = new GZIPOutputStream(new FileOutputStream(tmp), 65536)) {
+                StringBuilder sb = new StringBuilder(256);
+                byte[] buf = new byte[65536];
+                boolean overlong = false;
+                for (int n; (n = in.read(buf)) > 0; ) {
+                    bytes += n;
+                    if (bytes > MAX_LIST_BYTES) throw new Exception("list exceeds size limit");
+                    for (int i = 0; i < n; i++) {
+                        char ch = (char) (buf[i] & 0xff);
+                        if (ch != '\n') {
+                            if (sb.length() < MAX_LINE) sb.append(ch); else overlong = true;
+                            continue;
+                        }
+                        if (!overlong && accept(sb, o)) lines++;
+                        if (lines > MAX_RULES) throw new Exception("list exceeds rule limit");
+                        sb.setLength(0);
+                        overlong = false;
+                    }
+                }
+                if (!overlong && accept(sb, o)) lines++;
             }
+        } catch (Exception e) {
+            tmp.delete();
+            throw e;
+        } finally {
+            c.disconnect();
         }
         if (lines < minLines) { tmp.delete(); L.w("rejected " + file + ": only " + lines + " lines"); throw new Exception("download looks incomplete"); }
         // Hagezi publishes no signatures, so reject updates whose size jumps wildly from the last
@@ -137,6 +158,33 @@ final class Blocklist {
         if (!tmp.renameTo(new File(ctx.getFilesDir(), file))) throw new Exception("could not save list");
         L.i("downloaded " + file + ": " + lines + " domains parsed, swapped in");
         sp.edit().putInt("lines_" + file, lines).apply();
+    }
+
+    private static final long MAX_LIST_BYTES = 64L * 1024 * 1024;
+    private static final int MAX_RULES = 3_000_000, MAX_LINE = 512;
+
+    /** Normalises one list line; writes it if it is a valid multi-label hostname. */
+    private static boolean accept(StringBuilder sb, java.io.OutputStream o) throws java.io.IOException {
+        String line = sb.toString().trim().toLowerCase(java.util.Locale.ROOT);
+        if (line.isEmpty() || line.charAt(0) == '#') return false;
+        if (line.startsWith("*.")) line = line.substring(2);
+        if (!validDomain(line)) return false;
+        o.write((line + "\n").getBytes("US-ASCII"));
+        return true;
+    }
+
+    /** RFC 1035-style hostname check; needs two or more labels so a list can't block a whole TLD. */
+    static boolean validDomain(String d) {
+        if (d.length() < 3 || d.length() > 253 || d.indexOf('.') < 0) return false;
+        for (String label : d.split("\\.", -1)) {
+            if (label.isEmpty() || label.length() > 63) return false;
+            if (label.charAt(0) == '-' || label.charAt(label.length() - 1) == '-') return false;
+            for (int i = 0; i < label.length(); i++) {
+                char ch = label.charAt(i);
+                if (!((ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') || ch == '-' || ch == '_')) return false;
+            }
+        }
+        return true;
     }
 
     private static long[] read(InputStream src, boolean gz) throws Exception {
@@ -184,7 +232,7 @@ final class Blocklist {
     static String toggleRule(Context ctx, String domain, boolean currentlyBlocked) {
         Set<String> allow = new HashSet<>(userAllow), block = new HashSet<>(userBlock);
         String result;
-        L.i("rule change for " + domain);
+        L.i("user rule changed"); L.d("rule change for " + domain);
         if (allow.remove(domain)) result = "Removed allow rule for " + domain;
         else if (block.remove(domain)) result = "Removed block rule for " + domain;
         else if (currentlyBlocked) { allow.add(domain); result = "Allowed " + domain; }

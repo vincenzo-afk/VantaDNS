@@ -196,7 +196,7 @@ final class AppUpdater {
     static void checkOnLaunch(Activity activity) {
         if (!BuildFlags.UPDATER_ENABLED) return;
         SharedPreferences sp = activity.getSharedPreferences("vanta", 0);
-        if (!sp.getBoolean("upd_auto", true)) return;
+        if (!sp.getBoolean("upd_auto", false)) return;
         long last = sp.getLong("upd_last_check", 0);
         if (System.currentTimeMillis() - last < CHECK_INTERVAL_MS) return;
 
@@ -251,7 +251,7 @@ final class AppUpdater {
     static void backgroundCheck(Context ctx) {
         if (!BuildFlags.UPDATER_ENABLED) return;
         SharedPreferences sp = ctx.getSharedPreferences("vanta", 0);
-        if (!sp.getBoolean("upd_auto", true)) return;
+        if (!sp.getBoolean("upd_auto", false)) return;
         if (Build.VERSION.SDK_INT >= 33
                 && ctx.checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) {
             return;
@@ -354,6 +354,12 @@ final class AppUpdater {
                     apk.delete();
                     throw new Exception("Checksum mismatch; update aborted.");
                 }
+                // Independent of the release channel: the APK must be signed by the same
+                // certificate as the installed app, otherwise refuse before the installer runs.
+                if (!sameSigner(activity, apk)) {
+                    apk.delete();
+                    throw new Exception("Update is not signed by the VantaDNS release key; aborted.");
+                }
                 activity.runOnUiThread(() -> status.setText("Starting installer..."));
                 installApk(activity, apk, info.version);
                 activity.runOnUiThread(() -> {
@@ -373,9 +379,43 @@ final class AppUpdater {
     }
 
     private static File apkFile(Context ctx) {
-        File dir = ctx.getExternalFilesDir(null);
-        if (dir == null) dir = ctx.getCacheDir();
-        return new File(dir, "update.apk");
+        File ext = ctx.getExternalFilesDir(null);
+        if (ext != null) new File(ext, "update.apk").delete(); // left by older builds
+        return new File(ctx.getCacheDir(), "update.apk");
+    }
+
+    @SuppressWarnings("deprecation")
+    static boolean sameSigner(Context ctx, File apk) {
+        try {
+            PackageManager pm = ctx.getPackageManager();
+            String self = ctx.getPackageName();
+            java.util.Set<String> mine = new java.util.HashSet<>(), theirs = new java.util.HashSet<>();
+            PackageInfo archive;
+            if (Build.VERSION.SDK_INT >= 28) {
+                PackageInfo inst = pm.getPackageInfo(self, PackageManager.GET_SIGNING_CERTIFICATES);
+                archive = pm.getPackageArchiveInfo(apk.getPath(), PackageManager.GET_SIGNING_CERTIFICATES);
+                if (archive == null || archive.signingInfo == null || inst.signingInfo == null) return false;
+                if (archive.signingInfo.hasMultipleSigners()) return false;
+                for (android.content.pm.Signature s : inst.signingInfo.getApkContentsSigners()) mine.add(certSha256(s));
+                for (android.content.pm.Signature s : archive.signingInfo.getApkContentsSigners()) theirs.add(certSha256(s));
+            } else {
+                PackageInfo inst = pm.getPackageInfo(self, PackageManager.GET_SIGNATURES);
+                archive = pm.getPackageArchiveInfo(apk.getPath(), PackageManager.GET_SIGNATURES);
+                if (archive == null || archive.signatures == null) return false;
+                for (android.content.pm.Signature s : inst.signatures) mine.add(certSha256(s));
+                for (android.content.pm.Signature s : archive.signatures) theirs.add(certSha256(s));
+            }
+            return self.equals(archive.packageName) && !theirs.isEmpty() && mine.equals(theirs);
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private static String certSha256(android.content.pm.Signature s) throws Exception {
+        byte[] d = MessageDigest.getInstance("SHA-256").digest(s.toByteArray());
+        StringBuilder sb = new StringBuilder();
+        for (byte b : d) sb.append(String.format(Locale.US, "%02x", b));
+        return sb.toString();
     }
 
     private interface Progress {

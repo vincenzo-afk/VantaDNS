@@ -29,37 +29,26 @@ This section guides you through submitting an enhancement suggestion for VantaDN
 The process which allows for your contributions to be merged into the main codebase:
 
 1.  **Fork the repository** and create your branch from `main`.
-2.  **Install the Rust toolchain** (`rustup default stable`).
-3.  **Ensure the code builds** and all tests pass (`cargo test`).
-4.  **Follow the Rust style guidelines** (run `cargo fmt`).
+2.  **Install JDK 17, Android SDK build-tools 35.0.0, android-35 and the NDK.**
+3.  **Ensure the app builds** (`bash android/build.sh`) and passes `android/tools/device_test.sh` on a device.
+4.  **Never log domain names, IPs or packets** outside `L.d()` (debug builds only).
 5.  **Write a clear, descriptive commit message**.
 6.  **Open a Pull Request** with a clear description of the changes.
 
 ## Development Setup
 
-### Rust Core
-
 ```bash
-cd dns-core
-cargo build --release
-cargo test
+git clone --recurse-submodules https://github.com/vincenzo-afk/VantaDNS.git
+cd VantaDNS/android
+./build.sh   # output: build/VantaDNS.apk
 ```
 
-### Android Cross-Compilation
-
-To build the ARM64 Android binary:
-
-```bash
-# Requires Android NDK installed
-cargo build --release --target aarch64-linux-android
-```
-
-See [docs/android-deployment.md](docs/android-deployment.md) for more details.
+VantaDNS is an Android-only, on-device app. Please do not add server, cloud, telemetry or
+analytics components.
 
 ## Style Guidelines
 
-*   Use `cargo fmt` for formatting.
-*   Follow the standard Rust naming conventions.
+*   Plain Java 11, no new dependencies without discussion.
 *   Keep functions small and focused.
 *   Document all public APIs.
 

@@ -6,10 +6,10 @@
 
 **Privacy-first, system-wide ad & tracker blocker for Android — native local-VPN app with encrypted DoH/DoT, Ad-Strict full-tunnel mode, and zero telemetry.**
 
-[![Rust CI](https://github.com/vincenzo-afk/VantaDNS/actions/workflows/rust.yml/badge.svg)](https://github.com/vincenzo-afk/VantaDNS/actions/workflows/rust.yml)
+[![Android CI](https://github.com/vincenzo-afk/VantaDNS/actions/workflows/android.yml/badge.svg)](https://github.com/vincenzo-afk/VantaDNS/actions/workflows/android.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Android App](https://img.shields.io/badge/Android%20App-v2.2-111214.svg)](https://github.com/vincenzo-afk/VantaDNS/releases)
-[![Platform](https://img.shields.io/badge/platform-Android%208%2B%20%7C%20Linux%20%7C%20macOS%20%7C%20Windows-lightgrey.svg)](https://github.com/vincenzo-afk/VantaDNS)
+[![Platform](https://img.shields.io/badge/platform-Android%208%2B-lightgrey.svg)](https://github.com/vincenzo-afk/VantaDNS)
 
 [**Repository**](https://github.com/vincenzo-afk/VantaDNS) • [**Documentation**](docs/) • [**Report Bug**](https://github.com/vincenzo-afk/VantaDNS/issues) • [**Request Feature**](https://github.com/vincenzo-afk/VantaDNS/issues)
 
@@ -27,12 +27,12 @@
   - [Prerequisites](#prerequisites)
   - [Install APK](#installation-android)
   - [Build Android App from Source](#installation-source)
-- [Alternative Routes (Termux & Rust Core)](#alternative-routes)
+- [What Leaves Your Phone](#what-leaves)
 - [Blocklist Sources](#blocklist-sources)
 - [Project Structure](#project-structure)
 - [Features & Roadmap](#features-roadmap)
 - [Testing](#testing)
-- [Deployment](#deployment)
+- [Release Signing](#deployment)
 - [Contributing](#contributing)
 - [Security](#security)
 - [License](#license)
@@ -42,7 +42,7 @@
 
 ## <a name="about-the-project"></a>About the Project
 
-**VantaDNS** is a standalone Android ad, tracker, and threat blocker built as a lightweight native app (`android/`), backed by an optional Rust DNS core (`dns-core/`) for desktop/server/Termux setups. On Android, VantaDNS creates an on-device local `VpnService` tunnel—no root required—so your DNS queries are filtered locally before allowed lookups leave your phone over encrypted DNS-over-HTTPS (DoH) or DNS-over-TLS (DoT).
+**VantaDNS** is a standalone Android ad, tracker, and threat blocker built as a lightweight native app (`android/`). It runs entirely on your phone: there is no VantaDNS server, account, or cloud component. VantaDNS creates an on-device local `VpnService` tunnel—no root required—so your DNS queries are filtered locally before allowed lookups leave your phone over encrypted DNS-over-HTTPS (DoH) or DNS-over-TLS (DoT).
 
 ### The Problem It Solves
 
@@ -53,12 +53,12 @@ System-wide ad blocking on Android usually requires rooting, third-party VPN pro
 ## <a name="key-features"></a>Key Features
 
 *   🛡️ **Native Local-VPN App (No Root)**: Filters DNS on-device via Android `VpnService` with zero-wakeup `poll()` packet handling.
-*   🔐 **Encrypted Upstream DNS**: Routes allowed lookups over DoH / DoT to Cloudflare, Google, or Quad9 with automatic latency racing.
+*   🔐 **Encrypted Upstream DNS**: Routes allowed lookups over DoH / DoT to Cloudflare, Google, or Quad9 one provider per query (the next is asked only if the first fails); no plaintext fallback.
 *   🎯 **Ad-Strict Full-Tunnel Mode**: Optional `hev-socks5-tunnel` native full-tunnel filtering for selected apps (DNS, IP map, TLS SNI, and forced DoT/DNS capture).
 *   🕵️ **CNAME Uncloaking & Bypass Guard**: Catches first-party tracker aliases and blocks hidden app DoH/DoT bypasses.
 *   🎭 **Anti-Profiling & Leak Detection**: Optional decoy queries, DNS data-leak heuristics, and per-app bypass rules.
 *   🔋 **Eco & Thermal Protection**: Automatically enters eco mode on low battery/battery saver and pauses protection if the phone gets critically hot.
-*   🔄 **In-App Updater & Weekly Blocklist Refresh**: SHA-256 verified APK updates from GitHub Releases (`app-v*`) plus automatic weekly HaGeZi blocklist updates on Wi-Fi.
+*   🔄 **Opt-in Updates**: Blocklists ship inside the APK. Weekly blocklist refresh and app-update checks are **off by default**; updates are SHA-256 and signing-certificate verified.
 *   📱 **Widget, Quick Tile & Backup**: Home-screen widget, Quick Settings tile, weekly digest notification, and JSON settings backup/restore.
 
 ---
@@ -86,10 +86,6 @@ graph TD
 *   **Native Tunnel**: `hev-socks5-tunnel` via Android NDK (`ndk-build`) for Ad-Strict mode
 *   **Filtering**: 64-bit FNV-1a sorted hash table + CNAME uncloaking + TLS SNI inspection
 
-### Optional Rust DNS Core (`dns-core/`) & Scripts (`phone/`)
-*   **Language**: Rust 2021 Edition (`tokio`, `tokio-rustls`, `ahash`, `clap`)
-*   **Helper Layer**: Python 3 & Bash scripts for Termux / server / container deployments
-
 ---
 
 ## <a name="getting-started"></a>Getting Started — Android App (Main Route)
@@ -108,7 +104,7 @@ graph TD
 2. Install the APK and open **VantaDNS**.
 3. Tap the power button and grant the Android VPN permission.
 4. *(Recommended)* Enable **Always-on VPN** in `Settings > Network > VPN > VantaDNS`.
-5. Future updates can be checked and installed directly inside **More → Check for app update** (SHA-256 verified).
+5. Future updates can be checked and installed directly inside **More → Check for app update** (SHA-256 and signing-certificate verified).
 
 ### <a name="installation-source"></a>Build Android App from Source
 
@@ -121,32 +117,18 @@ cd VantaDNS/android
 
 ---
 
-## <a name="alternative-routes"></a>Alternative Routes (Termux & Rust Core)
+## <a name="what-leaves"></a>What Leaves Your Phone
 
-If you prefer running VantaDNS as a standalone Rust DNS server (`dns-core/`) on Linux, Docker, cloud, or Termux (`phone/`):
+Filtering, caching, statistics and logs all stay on the device. VantaDNS runs no server and collects nothing. The only outbound connections are:
 
-<details>
-<summary>Termux CLI setup & Rust core build instructions</summary>
+| Connection | When | Who sees it |
+| :--- | :--- | :--- |
+| Encrypted DNS (DoH/DoT) for **allowed** lookups | Always (DNS cannot work without a resolver) | The resolver profile you pick (Cloudflare / Google / Quad9) |
+| Blocklist refresh | Only if you tap **Update now** or enable weekly auto-update (off by default) | jsDelivr CDN (your IP, no DNS data) |
+| App update check / download | Only if you tap **Check for app update** or enable auto-check (off by default) | GitHub (your IP, no DNS data) |
+| Decoy queries / prefetch | Only if you enable them (off by default) | Your chosen resolver |
 
-### Termux (Secondary / Legacy CLI Route)
-
-```bash
-pkg update -y && pkg install -y git python bind-tools unzip
-git clone https://github.com/vincenzo-afk/VantaDNS.git
-bash ~/VantaDNS/phone/install.sh
-bash ~/VantaDNS/phone/vanta-vpn.sh start
-```
-
-### Build Rust DNS Core (`dns-core/`)
-
-```bash
-cd dns-core
-cargo build --release
-```
-
-Configuration template: `phone/phone-vanta-dns.toml` (or `config/docker-vanta-dns.toml`).
-
-</details>
+Blocked lookups never leave the phone. There is no plaintext DNS fallback: if encrypted DNS is unreachable, lookups fail instead of leaking.
 
 ---
 
@@ -175,14 +157,9 @@ VantaDNS/
 │   ├── res/            # App icon, widget layout, strings
 │   ├── build.sh        # Raw SDK APK builder (no Gradle)
 │   └── release.sh      # Signed release + SHA-256 generator
-├── dns-core/           # Optional Rust DNS filtering engine (server/CLI)
-│   ├── src/            # Core logic (Trie, Cache, Resolver)
-│   └── tests/          # Unit and integration tests
-├── phone/              # Secondary Termux deployment scripts
-├── config/             # Configuration templates and blocklists
-├── allowlists/         # Custom domain allowlists
-├── docs/               # Detailed documentation and guides
-└── releases/           # Pre-compiled Rust binaries for ARM64
+├── config/blocklists/  # Blocklists bundled into the APK at build time
+├── allowlists/         # Custom domain allowlists bundled into the APK
+└── docs/               # Guides and assets
 ```
 
 ---
@@ -194,8 +171,7 @@ VantaDNS/
 *   [x] Ad-Strict full-tunnel mode (`hev-socks5-tunnel`) + TLS SNI filtering
 *   [x] CNAME uncloaking, hidden DoH/DoT bypass guard, and leak detection
 *   [x] Home-screen widget, Quick Settings tile, and JSON backup/restore
-*   [x] SHA-256 verified in-app updater via GitHub Releases (`app-v*`)
-*   [x] Optional Rust DNS filtering engine (`dns-core/`) for server/Termux
+*   [x] Opt-in in-app updater via GitHub Releases (`app-v*`), SHA-256 + signer verified
 *   [ ] Per-app custom DNS rules
 
 ---
@@ -208,24 +184,9 @@ VantaDNS/
 bash android/tools/device_test.sh
 ```
 
-### Rust DNS Core
-```bash
-cd dns-core
-# Run all unit tests
-cargo test --test unit_tests
-
-# Run integration tests (requires local environment)
-cargo test --test dot_integration
-```
-
 ---
 
-## <a name="deployment"></a>Deployment
-
-While optimized for Android, VantaDNS can be deployed in various environments:
-*   **Local Linux/macOS**: Run the `dns-core` binary directly.
-*   **Docker**: A `Dockerfile` is provided for containerized deployment.
-*   **Cloud**: Compatible with Fly.io and Render (see `docs/cloud-deployment.md`).
+## <a name="deployment"></a>Release Signing
 
 ### Android App Signing & Release Flow (`android/`)
 
@@ -245,7 +206,7 @@ Android only allows an in-place app update when the new APK is signed with the *
      ```bash
      KEYSTORE=/path/to/vanta-release.jks KS_PASS=... KEY_ALIAS=vanta KEY_PASS=... ./android/release.sh
      ```
-   - Publish the GitHub Release using the printed `gh release create app-v<ver> ...` command (app tags use `app-v<ver>`; `v*` tags are reserved for the Rust DNS core).
+   - Publish by pushing an `app-v<ver>` tag: the `release` job in `.github/workflows/android.yml` builds, signs (secrets live only in the protected `release` environment) and publishes it.
    - For Play Store builds without self-update permission/UI, build with `UPDATER=0 ./android/build.sh`.
 
 ---
@@ -273,7 +234,7 @@ Copyright (c) 2026 **vincenzo-afk**
 ## <a name="acknowledgments"></a>Acknowledgments
 
 *   Special thanks to the maintainers of the blocklists: **OISD**, **Hagezi**, **StevenBlack**, **PolishFiltersTeam**, and **1Hosts**.
-*   Gratitude to the **Termux** community for providing a powerful Linux environment on Android.
+*   **heiher** for `hev-socks5-tunnel`, which powers Ad-Strict mode.
 
 ---
 

@@ -30,7 +30,7 @@ public class UpdateJob extends JobService {
         new Thread(() -> {
             boolean ok;
             try {
-                Blocklist.update(this);
+                if (getSharedPreferences("vanta", 0).getBoolean("list_auto", false)) Blocklist.update(this);
                 Resolver.clearCache();
                 ok = true;
             } catch (Exception e) {

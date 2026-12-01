@@ -26,8 +26,7 @@ If applicable, add screenshots to help explain your problem.
 **Environment (please complete the following information):**
  - Device: [e.g. Android Phone]
  - OS: [e.g. Android 13]
- - Termux Version: [e.g. 0.118]
- - VantaDNS Version: [e.g. 0.1.0]
+ - VantaDNS Version: [e.g. 2.2]
 
 **Additional context**
 Add any other context about the problem here.

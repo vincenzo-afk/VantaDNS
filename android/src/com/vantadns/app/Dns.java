@@ -28,6 +28,28 @@ final class Dns {
         return i <= q.length ? i : -1;
     }
 
+    private static final java.security.SecureRandom RNG = new java.security.SecureRandom();
+
+    /** Unpredictable 16-bit DNS transaction ID. */
+    static int randomId() { return RNG.nextInt(65536); }
+
+    /**
+     * True if r is a well-formed response to q: same ID, QR set, same opcode, and an identical
+     * question (name case-insensitive, QTYPE, QCLASS). Upstream answers failing this are dropped.
+     */
+    static boolean answers(byte[] q, byte[] r) {
+        if (q == null || r == null || q.length < 12 || r.length < 12) return false;
+        if (q[0] != r[0] || q[1] != r[1]) return false;
+        if ((r[2] & 0x80) == 0) return false;
+        if ((q[2] & 0x78) != (r[2] & 0x78)) return false;
+        if (r[4] != 0 || r[5] != 1) return false;
+        int qe = questionEnd(q), re = questionEnd(r);
+        if (qe < 0 || qe != re) return false;
+        for (int i = 12; i < qe; i++)
+            if (Character.toLowerCase((char) (q[i] & 0xff)) != Character.toLowerCase((char) (r[i] & 0xff))) return false;
+        return true;
+    }
+
     /** Case-insensitive QNAME + QTYPE + QCLASS, used as the cache key. */
     static String cacheKey(byte[] q) {
         int end = questionEnd(q);
@@ -110,7 +132,7 @@ final class Dns {
     /** A plain recursive query for name/type with a random ID. */
     static byte[] query(String name, int type) {
         java.io.ByteArrayOutputStream b = new java.io.ByteArrayOutputStream(64);
-        int id = (int) (Math.random() * 65535);
+        int id = randomId();
         b.write(id >> 8); b.write(id); b.write(1); b.write(0);
         b.write(0); b.write(1); for (int i = 0; i < 6; i++) b.write(0);
         for (String label : name.split("[.]")) {

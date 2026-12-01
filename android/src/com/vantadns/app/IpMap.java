@@ -55,7 +55,7 @@ final class IpMap {
             if (now - a[0] > 2000) { a[0] = now; a[1] = 0; }
             if (++a[1] >= 3) {
                 healed.put(ip, e.expires);
-                L.i("self-healed: " + ip + " (" + e.name + ") retried 3x in 2s, allowing");
+                L.d("self-healed: " + ip + " (" + e.name + ") retried 3x in 2s, allowing");
                 return null;
             }
         }

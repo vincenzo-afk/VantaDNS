@@ -61,11 +61,10 @@ public class MainActivity extends Activity {
     static void applyPrefs(Context ctx) {
         SharedPreferences sp = ctx.getSharedPreferences("vanta", 0);
         Resolver.profile = Math.min(sp.getInt("profile", 1), Resolver.PROFILES.length - 1);
-        Resolver.plainFallback = sp.getBoolean("plain", false);
         Resolver.bypassGuard = sp.getBoolean("guard", true);
-        Resolver.prefetch = sp.getBoolean("prefetch", true);
+        Resolver.prefetch = sp.getBoolean("prefetch", false);
         Resolver.uncloak = sp.getBoolean("uncloak", true);
-        Decoys.enabled = sp.getBoolean("decoys", true);
+        Decoys.enabled = sp.getBoolean("decoys", false);
         TunnelDetector.enabled = sp.getBoolean("tunnel", true);
         TunnelDetector.block = sp.getBoolean("tunnelBlock", false);
         Power.setForcedEco(sp.getBoolean("eco", false));
@@ -287,7 +286,7 @@ public class MainActivity extends Activity {
 
     private View shieldCard() {
         LinearLayout c = card("Anti-profiling & leak detection", null);
-        c.addView(switchRow("Decoy queries", "decoys", true,
+        c.addView(switchRow("Decoy queries", "decoys", false,
                 "Mixes ~15% fake lookups for popular sites into your real ones, so your resolver "
                         + "can't build an accurate profile of what you use. Sent only alongside real lookups.", null));
         decoyText = label("", 12, DIM, false);
@@ -350,10 +349,13 @@ public class MainActivity extends Activity {
         LinearLayout c = card("More", "VantaDNS v" + AppUpdater.currentVersion(this));
         c.addView(switchRow("CNAME uncloaking", "uncloak", true,
                 "Catches trackers hiding behind first-party names (metrics.site.com → tracker).", null));
+        c.addView(switchRow("Auto-update blocklists weekly", "list_auto", false,
+                "Downloads fresh lists from the list publisher's CDN on Wi-Fi. Off by default so the app "
+                        + "makes no connections of its own; you can still update manually.", null));
         c.addView(switchRow("Weekly digest notification", "digest", true,
                 "A short weekly summary of what was blocked.", this::askNotificationPermission));
         if (BuildFlags.UPDATER_ENABLED) {
-            c.addView(switchRow("Check for app updates", "upd_auto", true,
+            c.addView(switchRow("Check for app updates", "upd_auto", false,
                     "Asks GitHub whether a newer VantaDNS release exists. Only the version is compared; "
                             + "nothing about you is sent. Installing always needs your confirmation.", null));
         }
@@ -540,7 +542,7 @@ public class MainActivity extends Activity {
         profileInfo = label("", 12, MUTED, false);
         profileInfo.setPadding(px(2), px(8), px(2), px(4));
         c.addView(profileInfo);
-        c.addView(switchRow("Prefetch popular sites", "prefetch", true,
+        c.addView(switchRow("Prefetch popular sites", "prefetch", false,
                 "Refreshes cached answers before they expire so sites open instantly.", null));
         speedBtn = actionButton("Run speed test");
         speedBtn.setOnClickListener(v -> speedTest());
@@ -557,8 +559,6 @@ public class MainActivity extends Activity {
                 "Stops Chrome, Firefox and apps sneaking around the filter with their own DNS.", null));
         c.addView(switchRow("Capture hardcoded DNS", "capture", true,
                 "Filters apps that talk to 8.8.8.8, 1.1.1.1 & co. directly.", this::restartTunnel));
-        c.addView(switchRow("Allow unencrypted fallback", "plain", false,
-                "Only if a network blocks encrypted DNS. Your ISP could see lookups.", null));
         Button apps = actionButton("Apps that skip the filter...");
         apps.setOnClickListener(v -> pickBypassApps());
         c.addView(apps);

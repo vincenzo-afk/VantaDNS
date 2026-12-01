@@ -210,9 +210,9 @@ final class StrictProxy {
         if (atyp == 1) a = new byte[4];
         else if (atyp == 4) a = new byte[16];
         else if (atyp == 3) {
-            byte[] name = new byte[in.readUnsignedByte()];
-            in.readFully(name);
-            return InetAddress.getByName(new String(name, "US-ASCII"));
+            // Never resolve via the system resolver: that would bypass VantaDNS filtering and
+            // send the name to the network's plaintext DNS. hev only forwards IPs, so refuse.
+            throw new IOException("socks domain address refused");
         } else throw new IOException("atyp " + atyp);
         in.readFully(a);
         return InetAddress.getByAddress(a);

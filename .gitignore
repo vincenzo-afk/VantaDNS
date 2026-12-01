@@ -1,6 +1,5 @@
 # --- Rust target directory ---
 target/
-dns-core/target/
 
 # --- Runtime binaries & state ---
 bin/
@@ -9,16 +8,8 @@ config/adguard/data/
 config/adguard/querylog.json
 config/adguard/stats.db
 
-# --- Unbound runtime/state ---
-config/unbound/*.key
-config/unbound/*.jnl
-config/unbound/unbound_server.key
-config/unbound/unbound_server.pem
-config/unbound/unbound_control.key
-config/unbound/unbound_control.pem
 
 # --- Root hints (fetched at install time, not static) ---
-config/unbound/root.hints
 
 # --- Local environment / machine-specific overrides ---
 .env
@@ -36,7 +27,6 @@ secrets/
 *.pfx
 
 # --- Rust build artifacts ---
-dns-core/target/
 dashboard/node_modules/
 dashboard/.next/
 dashboard/dist/

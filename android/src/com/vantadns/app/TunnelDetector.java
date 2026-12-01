@@ -80,7 +80,7 @@ final class TunnelDetector {
     static synchronized boolean record(String name, String reason, String app) {
         String base = baseDomain(name);
         alerts.add(0, new Alert(base, reason, app));
-        L.w("leak alert: " + base + " app=" + app + " reason=" + reason);
+        L.w("leak alert: reason=" + reason); L.d("leak alert detail: " + base + " app=" + app);
         if (alerts.size() > 20) alerts.remove(alerts.size() - 1);
         return notified.add(base);
     }

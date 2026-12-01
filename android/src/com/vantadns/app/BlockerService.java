@@ -321,7 +321,7 @@ public class BlockerService extends VpnService implements Runnable, Power.Listen
         }
         String tunnel = name == null ? null : TunnelDetector.check(name);
         if (tunnel != null) {
-            L.w("leak suspected: " + name + " (" + tunnel + ")" + (TunnelDetector.block ? " -> blocked" : ""));
+            L.d("leak suspected: " + name + " (" + tunnel + ")" + (TunnelDetector.block ? " -> blocked" : ""));
             byte[] pkt = p;
             pool.execute(() -> onTunnelSuspected(pkt, ihl, name, tunnel));
             if (TunnelDetector.block) {

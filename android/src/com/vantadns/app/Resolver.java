@@ -23,13 +23,11 @@ final class Resolver {
             "Cloudflare Family + Quad9, encrypted. Malware, phishing & adult sites blocked."};
 
     static volatile int profile;
-    static volatile boolean plainFallback, bypassGuard = true, prefetch = true, uncloak = true;
+    static volatile boolean bypassGuard = true, prefetch = false, uncloak = true;
     static volatile String lastUpstream = "-";
     static final AtomicLong cacheHits = new AtomicLong(), latencySum = new AtomicLong(), resolved = new AtomicLong();
 
     private static Upstream[][] upstreams;
-    private static final Upstream[] PLAIN = {new Upstream.Plain("Cloudflare (plain)", "1.1.1.1"),
-            new Upstream.Plain("Quad9 (plain)", "9.9.9.9")};
     private static final ExecutorService racers = Executors.newCachedThreadPool();
 
     private static final int CACHE_MAX = 4000;
@@ -97,7 +95,7 @@ final class Resolver {
     /** A random-ID query for example.com, used for warm-up and timing. */
     private static byte[] probe() {
         byte[] q = {0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 7, 'e', 'x', 'a', 'm', 'p', 'l', 'e', 3, 'c', 'o', 'm', 0, 0, 1, 0, 1};
-        int id = (int) (Math.random() * 65535);
+        int id = Dns.randomId();
         q[0] = (byte) (id >> 8); q[1] = (byte) id;
         return q;
     }
@@ -144,7 +142,7 @@ final class Resolver {
     private static byte[] fetch(String key, byte[] q) {
         long t0 = System.nanoTime();
         byte[] r = race(upstreams[profile], q);
-        if (r == null && plainFallback) r = race(PLAIN, q);
+        // Fail closed: no plaintext fallback. If encrypted upstreams fail, resolution fails.
         if (r == null) return null;
         latencySum.addAndGet((System.nanoTime() - t0) / 1_000_000);
         resolved.incrementAndGet();
@@ -182,7 +180,9 @@ final class Resolver {
      */
     private static byte[] race(Upstream[] ups, byte[] q) {
         Upstream[] order = fastest(ups);
-        long hedgeMs = Power.eco() ? 1000 : 250;
+        // Privacy: one provider per query. The next upstream is only asked if the first one fails
+        // or has not answered within 2 s, never in parallel by default.
+        long hedgeMs = 2000;
         LinkedBlockingQueue<Object> done = new LinkedBlockingQueue<>();
         int started = 0, finished = 0;
         long deadline = System.currentTimeMillis() + 4000;

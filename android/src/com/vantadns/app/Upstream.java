@@ -47,8 +47,13 @@ abstract class Upstream {
             try (InputStream in = c.getInputStream()) {
                 ByteArrayOutputStream b = new ByteArrayOutputStream(512);
                 byte[] buf = new byte[1024];
-                for (int n; (n = in.read(buf)) > 0; ) b.write(buf, 0, n);
-                return b.toByteArray();
+                for (int n; (n = in.read(buf)) > 0; ) {
+                    b.write(buf, 0, n);
+                    if (b.size() > 65535) throw new Exception("oversized DoH response");
+                }
+                byte[] r = b.toByteArray();
+                if (!Dns.answers(q, r)) throw new Exception("DoH response does not match query");
+                return r;
             }
         }
     }
@@ -106,28 +111,9 @@ abstract class Upstream {
             DataInputStream in = new DataInputStream(s.getInputStream());
             byte[] r = new byte[in.readUnsignedShort()];
             in.readFully(r);
+            // A mismatch means the stream is out of sync; throwing makes the caller close it.
+            if (!Dns.answers(q, r)) throw new Exception("DoT response does not match query");
             return r;
-        }
-    }
-
-    /** Unencrypted UDP; only used when the user allows plain fallback. */
-    static final class Plain extends Upstream {
-        private final String ip;
-
-        Plain(String name, String ip) { super(name); this.ip = ip; }
-
-        @Override
-        byte[] query(byte[] q) throws Exception {
-            try (DatagramSocket s = new DatagramSocket()) {
-                s.setSoTimeout(2500);
-                s.send(new DatagramPacket(q, q.length, InetAddress.getByName(ip), 53));
-                byte[] b = new byte[4096];
-                DatagramPacket resp = new DatagramPacket(b, b.length);
-                s.receive(resp);
-                byte[] r = new byte[resp.getLength()];
-                System.arraycopy(b, 0, r, 0, r.length);
-                return r;
-            }
         }
     }
 }
