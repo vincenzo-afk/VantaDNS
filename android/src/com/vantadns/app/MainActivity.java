@@ -275,7 +275,7 @@ public class MainActivity extends Activity {
     }
 
     private View settingsCard() {
-        LinearLayout c = card("More", null);
+        LinearLayout c = card("More", "VantaDNS v" + AppUpdater.currentVersion(this));
         c.addView(switchRow("CNAME uncloaking", "uncloak", true,
                 "Catches trackers hiding behind first-party names (metrics.site.com → tracker).", null));
         c.addView(switchRow("Weekly digest notification", "digest", true,
