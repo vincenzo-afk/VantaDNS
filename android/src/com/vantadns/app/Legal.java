@@ -28,8 +28,9 @@ final class Legal {
         t.setTextColor(Color.parseColor("#F1F5F9"));
         t.setPadding(pad, (int) (16 * dp), pad, (int) (8 * dp));
         ScrollView sv = new ScrollView(activity);
+        sv.setBackgroundColor(Color.parseColor("#131A2B"));
         sv.addView(t);
-        new AlertDialog.Builder(activity)
+        new AlertDialog.Builder(activity, android.R.style.Theme_Material_Dialog_Alert)
                 .setTitle("VPN & Privacy Disclosure")
                 .setView(sv)
                 .setCancelable(false)
@@ -85,8 +86,9 @@ final class Legal {
         t.setTextColor(Color.parseColor("#F1F5F9"));
         t.setPadding(pad, (int) (16 * dp), pad, (int) (8 * dp));
         ScrollView sv = new ScrollView(activity);
+        sv.setBackgroundColor(Color.parseColor("#131A2B"));
         sv.addView(t);
-        new AlertDialog.Builder(activity)
+        new AlertDialog.Builder(activity, android.R.style.Theme_Material_Dialog_Alert)
                 .setTitle("Third-party licenses")
                 .setView(sv)
                 .setPositiveButton("Close", null)

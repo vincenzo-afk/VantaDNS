@@ -370,8 +370,9 @@ public class MainActivity extends Activity {
                 + "Do not trust us, check the code:\ngithub.com/vincenzo-afk/VantaDNS (MIT license)", 14, TEXT, false);
         t.setPadding(px(22), px(16), px(22), px(8));
         ScrollView sv = new ScrollView(this);
+        sv.setBackgroundColor(CARD);
         sv.addView(t);
-        new AlertDialog.Builder(this)
+        new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
                 .setTitle("Privacy & open source")
                 .setView(sv)
                 .setPositiveButton("View source", (d, w) -> startActivity(new Intent(Intent.ACTION_VIEW,

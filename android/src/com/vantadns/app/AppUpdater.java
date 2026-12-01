@@ -282,7 +282,7 @@ final class AppUpdater {
         String msg = info.notes.isEmpty()
                 ? "A new version of VantaDNS is available."
                 : info.notes;
-        new AlertDialog.Builder(activity)
+        new AlertDialog.Builder(activity, android.R.style.Theme_Material_Dialog_Alert)
                 .setTitle("Update available: v" + info.version)
                 .setMessage(msg)
                 .setPositiveButton("Update", (d, w) -> startDownload(activity, info))
@@ -321,7 +321,7 @@ final class AppUpdater {
         box.addView(bar, bp);
 
         AtomicBoolean cancelled = new AtomicBoolean(false);
-        AlertDialog dlg = new AlertDialog.Builder(activity)
+        AlertDialog dlg = new AlertDialog.Builder(activity, android.R.style.Theme_Material_Dialog_Alert)
                 .setTitle("Updating VantaDNS")
                 .setView(box)
                 .setCancelable(false)
