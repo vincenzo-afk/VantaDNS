@@ -2,6 +2,9 @@ package com.vantadns.app;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.ActivityNotFoundException;
 import android.content.Context;
@@ -9,6 +12,7 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageInstaller;
+import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.provider.Settings;
@@ -241,6 +245,37 @@ final class AppUpdater {
                 }
             });
         }, "vanta-upd-manual").start();
+    }
+
+    /** Called from UpdateJob's background thread; never throws. */
+    static void backgroundCheck(Context ctx) {
+        if (!BuildFlags.UPDATER_ENABLED) return;
+        SharedPreferences sp = ctx.getSharedPreferences("vanta", 0);
+        if (!sp.getBoolean("upd_auto", true)) return;
+        if (Build.VERSION.SDK_INT >= 33
+                && ctx.checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) {
+            return;
+        }
+        try {
+            ReleaseInfo info = fetchLatest(ctx, true);
+            if (info == null || sp.getBoolean("upd_skip_" + info.version, false)) return;
+            NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm == null) return;
+            nm.createNotificationChannel(new NotificationChannel("updates", "App updates",
+                    NotificationManager.IMPORTANCE_DEFAULT));
+            PendingIntent open = PendingIntent.getActivity(ctx, 0,
+                    new Intent(ctx, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
+            Notification note = new Notification.Builder(ctx, "updates")
+                    .setSmallIcon(R.drawable.ic)
+                    .setContentTitle("VantaDNS v" + info.version + " is available")
+                    .setContentText("Tap to review and install the update.")
+                    .setContentIntent(open)
+                    .setAutoCancel(true)
+                    .build();
+            try { nm.notify(30, note); } catch (SecurityException ignored) { }
+        } catch (Exception e) {
+            L.w("background update check failed: " + e.getMessage());
+        }
     }
 
     static void showUpdateDialog(Activity activity, ReleaseInfo info) {
