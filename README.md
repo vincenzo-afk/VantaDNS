@@ -169,16 +169,20 @@ VantaDNS aggregates several high-authority blocklists to ensure maximum coverage
 
 ```text
 VantaDNS/
-├── dns-core/           # Rust-based DNS filtering engine
+├── android/            # Main native Android VPN app (Java 11 + raw SDK build)
+│   ├── src/            # BlockerService, Resolver, Blocklist, AppUpdater, UI
+│   ├── native/         # hev-socks5-tunnel submodule for Ad-Strict mode
+│   ├── res/            # App icon, widget layout, strings
+│   ├── build.sh        # Raw SDK APK builder (no Gradle)
+│   └── release.sh      # Signed release + SHA-256 generator
+├── dns-core/           # Optional Rust DNS filtering engine (server/CLI)
 │   ├── src/            # Core logic (Trie, Cache, Resolver)
 │   └── tests/          # Unit and integration tests
-├── phone/              # Android/Termux deployment scripts
-│   ├── install.sh      # Automated phone installer
-│   └── vanta-vpn.sh    # Service management script
+├── phone/              # Secondary Termux deployment scripts
 ├── config/             # Configuration templates and blocklists
+├── allowlists/         # Custom domain allowlists
 ├── docs/               # Detailed documentation and guides
-├── guides/             # User-facing master guides
-└── releases/           # Pre-compiled binaries for ARM64
+└── releases/           # Pre-compiled Rust binaries for ARM64
 ```
 
 ---
