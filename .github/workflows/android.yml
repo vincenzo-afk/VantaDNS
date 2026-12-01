@@ -29,13 +29,12 @@ jobs:
         with:
           python-version: "3.x"
 
-      - name: Set up Android SDK & NDK
-        uses: android-actions/setup-android@v3
-
       - name: Install build-tools 35.0.0, android-35, and NDK
         run: |
-          yes | sdkmanager --licenses >/dev/null || true
-          sdkmanager "build-tools;35.0.0" "platforms;android-35" "ndk;27.2.12479018"
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          "$SDK/cmdline-tools/latest/bin/sdkmanager" "build-tools;35.0.0" "platforms;android-35" "ndk;27.2.12479018"
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
 
       - name: Build Android APK (UPDATER=0 Play variant check)
         run: UPDATER=0 bash android/build.sh
@@ -76,3 +75,4 @@ jobs:
             --title "VantaDNS ${TAG#app-}" \
             --notes "Release ${TAG}" || \
           gh release upload "$TAG" android/build/VantaDNS-*.apk android/build/VantaDNS-*.apk.sha256 --clobber
+
