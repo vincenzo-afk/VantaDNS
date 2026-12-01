@@ -36,6 +36,15 @@ jobs:
           "$SDK/cmdline-tools/latest/bin/sdkmanager" "build-tools;35.0.0" "platforms;android-35" "ndk;27.2.12479018"
           echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
 
+      - name: Ensure debug keystore exists for CI builds
+        run: |
+          mkdir -p "$HOME/.android"
+          if [[ ! -f "$HOME/.android/debug.keystore" ]]; then
+            keytool -genkeypair -v -keystore "$HOME/.android/debug.keystore" \
+              -storepass android -alias androiddebugkey -keypass android \
+              -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          fi
+
       - name: Build Android APK (UPDATER=0 Play variant check)
         run: UPDATER=0 bash android/build.sh
 
