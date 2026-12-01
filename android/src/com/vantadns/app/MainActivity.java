@@ -31,7 +31,7 @@ import java.util.Set;
 import java.util.TreeMap;
 
 public class MainActivity extends Activity {
-    private static final String GITHUB_PROFILE_URL = "https://github.com/vincenzo-afk";
+    private static final String REPO_URL = "https://github.com/vincenzo-afk/VantaDNS";
     private static final int BG = Color.parseColor("#0A0E1A"), CARD = Color.parseColor("#131A2B"),
             CARD2 = Color.parseColor("#1C2540"), GREEN = Color.parseColor("#22C55E"),
             GREEN_DARK = Color.parseColor("#14532D"), RED = Color.parseColor("#F87171"),
@@ -377,15 +377,15 @@ public class MainActivity extends Activity {
         Button licenses = actionButton("Third-party licenses");
         licenses.setOnClickListener(v -> Legal.showLicenses(this));
         c.addView(licenses);
-        Button github = actionButton("My GitHub");
-        github.setOnClickListener(v -> {
+        Button starRepo = actionButton("Star the repo");
+        starRepo.setOnClickListener(v -> {
             try {
-                startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(GITHUB_PROFILE_URL)));
+                startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(REPO_URL)));
             } catch (android.content.ActivityNotFoundException e) {
                 toast("No browser app found");
             }
         });
-        c.addView(github);
+        c.addView(starRepo);
         return c;
     }
 
