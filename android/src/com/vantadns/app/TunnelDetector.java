@@ -8,9 +8,13 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Lightweight DNS tunneling / exfiltration heuristic. Data smuggled out through DNS looks like
+ * Lightweight DNS tunneling / exfiltration HEURISTIC. Data smuggled out through DNS looks like
  * long, random-looking subdomains, or a flood of unique subdomains under one domain. Each query
  * gets a score from those signals; CDNs that legitimately use hashed names are skipped.
+ *
+ * This is detection, not a guarantee: a tunnel that uses short or low-entropy labels, a slow
+ * rate, or a trusted CDN suffix can stay below the thresholds. Blocking only happens when the
+ * user enables it. All state is bounded and is wiped by {@link #reset()} when protection stops.
  */
 final class TunnelDetector {
     static final class Alert {
@@ -32,6 +36,7 @@ final class TunnelDetector {
             "spotify.com", "scdn.co", "microsoft.com", "office.com", "1e100.net", "cdn77.org", "llnwd.net",
             "e2ro.com", "mcafee.com", "sophosxl.net", "spamhaus.org", "spamcop.net", "in-addr.arpa", "ip6.arpa"};
     private static final int UNIQUE_PER_MINUTE = 40;
+    private static final int MAX_TRACKED_BASES = 2_000, MAX_NOTIFIED = 500;
 
     private static final List<Alert> alerts = new ArrayList<>();
     private static final Set<String> notified = new HashSet<>();
@@ -71,6 +76,7 @@ final class TunnelDetector {
     private static synchronized int countUnique(String base, String sub) {
         long minute = System.currentTimeMillis() / 60_000;
         if (minute != window) { uniques.clear(); window = minute; } // bounded memory: one minute of data
+        if (!uniques.containsKey(base) && uniques.size() >= MAX_TRACKED_BASES) return 0; // cap per minute
         Set<Integer> s = uniques.computeIfAbsent(base, k -> new HashSet<>());
         if (s.size() <= UNIQUE_PER_MINUTE * 2) s.add(sub.hashCode());
         return s.size();
@@ -82,7 +88,15 @@ final class TunnelDetector {
         alerts.add(0, new Alert(base, reason, app));
         L.w("leak alert: reason=" + reason); L.d("leak alert detail: " + base + " app=" + app);
         if (alerts.size() > 20) alerts.remove(alerts.size() - 1);
+        if (notified.size() >= MAX_NOTIFIED) notified.clear(); // bounded; may re-notify, never grows
         return notified.add(base);
+    }
+
+    /** Forgets every alert and counter (called when protection stops). */
+    static synchronized void reset() {
+        alerts.clear();
+        notified.clear();
+        uniques.clear();
     }
 
     static synchronized List<Alert> alerts() { return new ArrayList<>(alerts); }

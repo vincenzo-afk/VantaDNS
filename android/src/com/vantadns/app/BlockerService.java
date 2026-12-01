@@ -76,7 +76,6 @@ public class BlockerService extends VpnService implements Runnable, Power.Listen
     private FileDescriptor wakeRead, wakeWrite;
     private StrictProxy strictProxy;
     private boolean strictNow;
-    private static final java.util.Set<String> learning = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
     @Override
     public synchronized int onStartCommand(Intent intent, int flags, int startId) {
@@ -128,21 +127,34 @@ public class BlockerService extends VpnService implements Runnable, Power.Listen
 
     private void startStrict(ParcelFileDescriptor t) throws Exception {
         strictProxy = new StrictProxy();
+        // App-private file (only this app's uid can read it): carries the per-session SOCKS
+        // credentials so no other app on the device can use the local proxy.
         java.io.File conf = new java.io.File(getFilesDir(), "tunnel.yml");
         try (java.io.FileWriter w = new java.io.FileWriter(conf)) {
             w.write("tunnel:\n  mtu: 8500\n  ipv4: 198.18.0.1\n  ipv6: 'fc00::1'\n"
                     + "socks5:\n  port: " + strictProxy.port() + "\n  address: 127.0.0.1\n  udp: 'tcp'\n"
+                    + "  username: '" + strictProxy.username() + "'\n"
+                    + "  password: '" + strictProxy.password() + "'\n"
                     + "misc:\n  log-level: warn\n");
         }
         IpMap.clear();
         TunnelNative.TProxyStartService(conf.getAbsolutePath(), t.getFd());
-        L.i("ad-strict tunnel established on socks port " + strictProxy.port());
+        L.i("ad-strict tunnel established");
     }
 
     private void stopStrict() {
         try { TunnelNative.TProxyStopService(); } catch (Throwable ignored) { }
         if (strictProxy != null) strictProxy.close();
         strictProxy = null;
+        new java.io.File(getFilesDir(), "tunnel.yml").delete(); // drop the session credentials
+    }
+
+    /** Wipes every in-memory structure that holds domain names, so nothing lingers after stop. */
+    static void clearMemory() {
+        QueryLog.clear();
+        Resolver.clearCache();
+        IpMap.clear();
+        TunnelDetector.reset();
     }
 
     /** Strict mode's packet work happens in native code; this thread just sleeps until woken. */
@@ -232,6 +244,7 @@ public class BlockerService extends VpnService implements Runnable, Power.Listen
             closeTun();
             closeQuietly(wakeRead);
             closeQuietly(wakeWrite);
+            clearMemory();
             Stats.flush(this);
             VantaWidget.refresh(this);
             L.i("service stopped");
@@ -306,10 +319,12 @@ public class BlockerService extends VpnService implements Runnable, Power.Listen
         if (p.length < ihl + 8 + 12 || u16(p, ihl + 2) != 53) return;
         byte[] q = new byte[p.length - ihl - 8];
         System.arraycopy(p, ihl + 8, q, 0, q.length);
+        if (!Dns.isQuery(q)) return; // responses, odd opcodes, multi-question: dropped
         total.incrementAndGet();
         maybeFlush();
         String name = Dns.qname(q);
-        if (name != null && isBypass(name)) {
+        if (name == null) { write(out, p, ihl, Dns.formErr(q)); return; } // never forward unparsed names
+        if (isBypass(name)) {
             block(out, p, ihl, q, name, name, Dns.nxdomain(q));
             return;
         }
@@ -365,16 +380,16 @@ public class BlockerService extends VpnService implements Runnable, Power.Listen
      * TCP). Same rules as the packet path, plus it feeds the DNS-informed IP map.
      */
     static byte[] filterQuery(byte[] q) {
-        if (q.length < 12) return null;
+        if (!Dns.isQuery(q)) return null;
         total.incrementAndGet();
         String name = Dns.qname(q);
-        if (name == null) return Resolver.resolve(q);
+        if (name == null) return Dns.formErr(q);
         if (isBypass(name)) { strictBlock(name); return Dns.nxdomain(q); }
         String why = Blocklist.why(name);
         if (why != null) {
+            // Never resolved upstream: a blocked name does not leave the phone.
             L.d("blocked (" + why + "): " + name);
             strictBlock(name);
-            learnBlockedIps(name);
             return Dns.blockedReply(q);
         }
         String tunnel = TunnelDetector.check(name);
@@ -387,12 +402,14 @@ public class BlockerService extends VpnService implements Runnable, Power.Listen
         String cloaked = cloakedTracker(name, r);
         long ttl = Math.max(30, Math.min(3600, Dns.minTtl(r)));
         if (cloaked != null) {
+            // These IPs came from an answer we already received for an allowed query name, so
+            // learning them sends nothing extra upstream.
             for (Object[] a : Dns.addresses(r)) IpMap.markBlocked((String) a[0], cloaked, ttl);
             strictBlock(name + " \u2192 " + cloaked);
             Stats.recordBlocked(cloaked);
             return Dns.blockedReply(q);
         }
-        for (Object[] a : Dns.addresses(r)) IpMap.markAllowed((String) a[0], name, ttl);
+        for (Object[] a : Dns.addresses(r)) IpMap.markAllowed((String) a[0], ttl);
         QueryLog.add(name, false);
         return r;
     }
@@ -401,26 +418,6 @@ public class BlockerService extends VpnService implements Runnable, Power.Listen
         blocked.incrementAndGet();
         QueryLog.add(name, true);
         Stats.recordBlocked(name.split(" ")[0]);
-    }
-
-    /**
-     * The app got 0.0.0.0, but it may already hold the real IPs (cached, hardcoded, own DoH).
-     * Resolve the blocked name once per TTL ourselves and mark those IPs blocked.
-     */
-    private static void learnBlockedIps(String name) {
-        if (!learning.add(name)) return;
-        new Thread(() -> {
-            try {
-                for (int type : new int[]{1, 28}) {
-                    byte[] r = Resolver.resolve(Dns.query(name, type));
-                    if (r == null) continue;
-                    long ttl = Math.max(30, Math.min(3600, Dns.minTtl(r)));
-                    for (Object[] a : Dns.addresses(r)) IpMap.markBlocked((String) a[0], name, ttl);
-                }
-            } finally {
-                learning.remove(name);
-            }
-        }, "vanta-learn").start();
     }
 
     /** Stats are flushed piggybacked on real traffic (at most every 5 minutes), never by a timer. */
@@ -438,7 +435,15 @@ public class BlockerService extends VpnService implements Runnable, Power.Listen
         NotificationManager nm = channel();
         if (nm == null) return;
         String base = TunnelDetector.baseDomain(name);
+        // Lock screen / notification listeners only see this generic version.
+        Notification publicNote = new Notification.Builder(this, CHANNEL)
+                .setSmallIcon(R.drawable.ic_stat)
+                .setContentTitle("VantaDNS detected unusual DNS activity")
+                .setContentText("Unlock to see details.")
+                .build();
         Notification n = new Notification.Builder(this, CHANNEL)
+                .setVisibility(Notification.VISIBILITY_PRIVATE)
+                .setPublicVersion(publicNote)
                 .setSmallIcon(R.drawable.ic_stat)
                 .setContentTitle("Possible DNS data leak: " + base)
                 .setContentText((app != null ? app + ": " : "") + reason)

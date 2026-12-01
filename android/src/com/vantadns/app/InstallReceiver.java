@@ -48,6 +48,7 @@ public class InstallReceiver extends BroadcastReceiver {
 
         String text = mapFailure(status, msg);
         L.w("app update install status=" + status + " msg=" + msg);
+        if (status != PackageInstaller.STATUS_FAILURE_ABORTED) AppUpdater.recordFailure(ctx, ver);
         Toast.makeText(ctx, text, Toast.LENGTH_LONG).show();
     }
 

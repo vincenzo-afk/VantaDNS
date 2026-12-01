@@ -28,11 +28,14 @@ final class Resolver {
     static final AtomicLong cacheHits = new AtomicLong(), latencySum = new AtomicLong(), resolved = new AtomicLong();
 
     private static Upstream[][] upstreams;
-    private static final ExecutorService racers = Executors.newCachedThreadPool();
+    // Bounded: at most 32 concurrent upstream exchanges; excess work is refused, not queued forever.
+    private static final ExecutorService racers = new java.util.concurrent.ThreadPoolExecutor(
+            4, 32, 30, TimeUnit.SECONDS, new java.util.concurrent.ArrayBlockingQueue<>(256),
+            new java.util.concurrent.ThreadPoolExecutor.DiscardPolicy());
 
     private static final int CACHE_MAX = 4000;
     // Short on purpose: a stale answer could outlive an upstream (Quad9/Cloudflare) threat verdict.
-    private static final long STALE_MS = 3600 * 1000L;
+    private static final long STALE_MS = 5 * 60 * 1000L;
     private static final Set<String> refreshing = ConcurrentHashMap.newKeySet();
     private static final Map<String, long[]> expiry = new LinkedHashMap<>();
     private static final Map<String, byte[]> cache = new LinkedHashMap<String, byte[]>(256, 0.75f, true) {
@@ -59,17 +62,19 @@ final class Resolver {
         L.i("cache flushed");
     }
 
-    /** Opens TLS connections to the active upstreams ahead of time so the first lookups are fast. */
+    /**
+     * Opens the TLS connection to the preferred upstream ahead of time so the first lookup is
+     * fast. Sends one example.com query to that single provider only (disclosed in PRIVACY.md).
+     */
     static void warmUp() {
         if (Power.eco()) return;
         racers.execute(() -> {
             try {
                 init();
-                for (Upstream u : upstreams[profile]) racers.execute(() -> {
-                    long t0 = System.nanoTime();
-                    try { u.query(probe()); L.i("warm-up done: " + u.name + " " + (System.nanoTime() - t0) / 1_000_000 + " ms"); }
-                    catch (Exception e) { L.w("warm-up failed: " + u.name + ": " + e); }
-                });
+                Upstream u = fastest(upstreams[profile])[0];
+                long t0 = System.nanoTime();
+                try { u.query(probe()); L.i("warm-up done: " + u.name + " " + (System.nanoTime() - t0) / 1_000_000 + " ms"); }
+                catch (Exception e) { L.w("warm-up failed: " + u.name); }
             } catch (Exception ignored) { }
         });
     }
@@ -147,8 +152,10 @@ final class Resolver {
         latencySum.addAndGet((System.nanoTime() - t0) / 1_000_000);
         resolved.incrementAndGet();
         int rcode = r.length > 3 ? r[3] & 0x0f : 2;
-        if (key != null && (rcode == 0 || rcode == 3)) {
-            long ttl = Math.max(30, Math.min(3600, Dns.minTtl(r))) * 1000;
+        // Honour the record TTL exactly (capped at 1 h); TTL 0 means "do not cache".
+        long ttlSec = Math.min(3600, Dns.minTtl(r));
+        if (key != null && (rcode == 0 || rcode == 3) && ttlSec > 0) {
+            long ttl = ttlSec * 1000;
             synchronized (cache) {
                 cache.put(key, r.clone());
                 expiry.put(key, new long[]{System.currentTimeMillis() + ttl, ttl});

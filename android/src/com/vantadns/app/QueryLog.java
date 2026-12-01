@@ -25,6 +25,13 @@ final class QueryLog {
         version++;
     }
 
+    /** Forgets every entry (called when protection stops). */
+    static synchronized void clear() {
+        java.util.Arrays.fill(ring, null);
+        next = 0;
+        version++;
+    }
+
     /** Newest first. */
     static synchronized List<Entry> snapshot() {
         List<Entry> out = new ArrayList<>(MAX);

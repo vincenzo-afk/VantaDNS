@@ -156,7 +156,7 @@ final class AppUpdater {
                 if (a == null) continue;
                 String name = a.optString("name", "");
                 String url = a.optString("browser_download_url", "");
-                if (!url.startsWith("https://")) continue;
+                if (!url.startsWith(ASSET_PREFIX)) continue;
                 if (name.endsWith(".apk")) {
                     String expectedSha = name + ".sha256";
                     String foundSha = findAssetUrl(assets, expectedSha);
@@ -186,7 +186,7 @@ final class AppUpdater {
             if (a == null) continue;
             if (targetName.equals(a.optString("name", ""))) {
                 String url = a.optString("browser_download_url", "");
-                return url.startsWith("https://") ? url : null;
+                return url.startsWith(ASSET_PREFIX) ? url : null;
             }
         }
         return null;
@@ -217,7 +217,7 @@ final class AppUpdater {
         String ver = sp.getString(P_VER, null), apk = sp.getString(P_APK, null), sha = sp.getString(P_SHA, null);
         if (ver == null || apk == null || sha == null) return null;
         if (compareVersions(ver, currentVersion(ctx)) <= 0) return null;
-        if (!apk.startsWith("https://") || !sha.startsWith("https://")) return null;
+        if (!apk.startsWith(ASSET_PREFIX) || !sha.startsWith(ASSET_PREFIX)) return null;
         return new ReleaseInfo(ver, sp.getString(P_NOTES, ""), sp.getString(P_NAME, "update.apk"), apk, sha);
     }
 
@@ -228,7 +228,7 @@ final class AppUpdater {
     static void checkOnLaunch(Activity activity) {
         if (!BuildFlags.UPDATER_ENABLED) return;
         ReleaseInfo known = pending(activity);
-        if (known != null) showUpdateDialog(activity, known);
+        if (known != null && !deferred(activity)) showUpdateDialog(activity, known);
         refreshBanner(activity);
 
         SharedPreferences sp = activity.getSharedPreferences("vanta", 0);
@@ -243,13 +243,33 @@ final class AppUpdater {
                 activity.runOnUiThread(() -> {
                     if (!activity.isFinishing() && !activity.isDestroyed()) {
                         refreshBanner(activity);
-                        showUpdateDialog(activity, info);
+                        if (!deferred(activity)) showUpdateDialog(activity, info);
                     }
                 });
             } catch (Exception e) {
                 L.w("auto update check skipped: " + e.getMessage());
             }
         }, "vanta-upd-check").start();
+    }
+
+    // Recovery path: release metadata is not signed, so a broken or bogus release must not be
+    // able to lock users out. After 2 failed downloads/verifications of the same version the
+    // gate offers "Not now", which defers it for 24 h (the banner stays visible meanwhile).
+    private static final int FAILS_BEFORE_DEFER = 2;
+    private static final long DEFER_MS = 24L * 60 * 60 * 1000;
+
+    static boolean deferred(Context ctx) {
+        return System.currentTimeMillis() < ctx.getSharedPreferences("vanta", 0).getLong("upd_defer_until", 0);
+    }
+
+    private static int failures(Context ctx, String version) {
+        return ctx.getSharedPreferences("vanta", 0).getInt("upd_fail_" + version, 0);
+    }
+
+    static void recordFailure(Context ctx, String version) {
+        if (version == null || version.isEmpty()) return;
+        SharedPreferences sp = ctx.getSharedPreferences("vanta", 0);
+        sp.edit().putInt("upd_fail_" + version, sp.getInt("upd_fail_" + version, 0) + 1).apply();
     }
 
     private static void refreshBanner(Activity activity) {
@@ -329,13 +349,20 @@ final class AppUpdater {
         if (requiredDialog != null && requiredOwner == activity && requiredDialog.isShowing()) return;
         requiredOwner = activity;
         String notes = info.notes.isEmpty() ? "" : "\n\nWhat's new:\n" + info.notes;
-        requiredDialog = new AlertDialog.Builder(activity, android.R.style.Theme_Material_Dialog_Alert)
+        boolean canDefer = failures(activity, info.version) >= FAILS_BEFORE_DEFER;
+        AlertDialog.Builder b = new AlertDialog.Builder(activity, android.R.style.Theme_Material_Dialog_Alert)
                 .setTitle("Update required: v" + info.version)
                 .setMessage("A new version of VantaDNS is available and must be installed to keep "
-                        + "using the app. Ad blocking stays on while you update." + notes)
+                        + "using the app. Ad blocking stays on while you update." + notes
+                        + (canDefer ? "\n\nThe update could not be installed. You can try again, or continue "
+                        + "for now and you'll be asked again tomorrow." : ""))
                 .setCancelable(false)
-                .setPositiveButton("Update now", (d, w) -> startDownload(activity, info))
-                .show();
+                .setPositiveButton("Update now", (d, w) -> startDownload(activity, info));
+        if (canDefer) {
+            b.setNegativeButton("Not now", (d, w) -> activity.getSharedPreferences("vanta", 0).edit()
+                    .putLong("upd_defer_until", System.currentTimeMillis() + DEFER_MS).apply());
+        }
+        requiredDialog = b.show();
     }
 
     static void startDownload(Activity activity, ReleaseInfo info) {
@@ -420,6 +447,7 @@ final class AppUpdater {
                 if (cancelled.get()) return;
                 String msg = e.getMessage() != null ? e.getMessage() : "Download failed";
                 L.w("app update download/install failed: " + msg);
+                recordFailure(activity, info.version);
                 activity.runOnUiThread(() -> {
                     if (dlg.isShowing()) dlg.dismiss();
                     Toast.makeText(activity, msg, Toast.LENGTH_LONG).show();
@@ -474,11 +502,26 @@ final class AppUpdater {
     }
 
     /** Opens an HTTPS URL, following up to MAX_REDIRECTS HTTPS-only hops without leaking extra headers. */
+    /** Release metadata and assets may only be fetched from GitHub's own hosts. */
+    static boolean trustedHost(String host) {
+        if (host == null) return false;
+        String h = host.toLowerCase(Locale.ROOT);
+        return h.equals("api.github.com") || h.equals("github.com")
+                || h.equals("objects.githubusercontent.com")
+                || h.equals("release-assets.githubusercontent.com");
+    }
+
+    /** Asset URLs advertised by release metadata must point at this repository's releases. */
+    static final String ASSET_PREFIX = "https://github.com/vincenzo-afk/VantaDNS/releases/download/";
+
     private static HttpURLConnection openHttps(String startUrl, int readTimeoutMs) throws Exception {
         String current = startUrl;
         for (int hop = 0; hop <= MAX_REDIRECTS; hop++) {
             if (!current.startsWith("https://")) {
                 throw new Exception("Refused non-HTTPS URL");
+            }
+            if (!trustedHost(new URL(current).getHost())) {
+                throw new Exception("Refused download host");
             }
             HttpURLConnection conn = (HttpURLConnection) new URL(current).openConnection();
             conn.setConnectTimeout(TIMEOUT_MS);

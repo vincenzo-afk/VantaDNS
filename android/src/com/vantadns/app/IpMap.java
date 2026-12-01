@@ -1,66 +1,93 @@
 package com.vantadns.app;
 
+import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * DNS-informed IP blocking (Ad-Strict). IPs learned from DNS answers inherit the block status of
- * the name for that answer's TTL. Shared IPs are never blocked: if any allowed name maps to the
- * same IP, it stays allowed. Retry-storm self-heal: 3 blocked attempts on one IP within 2 s means
- * something legitimate probably lives there, so it's allowed for the rest of the TTL.
+ * DNS-informed IP blocking (Ad-Strict).
+ *
+ * Each IP keeps two independent facts with their own expiry: "a blocked name resolved here"
+ * and "an allowed name resolved here". Neither overwrites the other.
+ *
+ * Policy in {@link #check}:
+ * - only blocked evidence      -> refuse the connection;
+ * - blocked AND allowed (shared CDN/hosting IP) -> not decided at the IP layer; the caller relies
+ *   on TLS SNI instead (see StrictProxy), so a shared IP is neither blanket-blocked nor
+ *   blanket-allowed;
+ * - nothing / expired          -> no IP-level verdict.
+ *
+ * There is deliberately no "allow after N retries" rule: retries are not evidence of legitimacy.
+ * Memory is bounded with LRU eviction that prefers to keep blocked evidence; the map is never
+ * wiped wholesale because of growth.
  */
 final class IpMap {
     private static final class Entry {
-        final String name;
-        final boolean blocked;
-        final long expires;
-
-        Entry(String name, boolean blocked, long expires) {
-            this.name = name; this.blocked = blocked; this.expires = expires;
-        }
+        String blockedName;
+        long blockedUntil;
+        long allowedUntil;
     }
 
-    private static final int MAX = 20_000;
-    private static final Map<String, Entry> map = new ConcurrentHashMap<>();
-    private static final Map<String, Long> healed = new ConcurrentHashMap<>();
-    private static final Map<String, long[]> attempts = new ConcurrentHashMap<>();
+    static final int MAX = 20_000;
 
-    static void markAllowed(String ip, String name, long ttlSec) {
-        put(ip, new Entry(name, false, System.currentTimeMillis() + ttlSec * 1000));
+    private static final LinkedHashMap<String, Entry> map = new LinkedHashMap<>(1024, 0.75f, true);
+
+    static synchronized void markAllowed(String ip, long ttlSec) {
+        Entry e = entry(ip);
+        e.allowedUntil = Math.max(e.allowedUntil, System.currentTimeMillis() + ttlSec * 1000);
     }
 
-    static void markBlocked(String ip, String name, long ttlSec) {
+    static synchronized void markBlocked(String ip, String name, long ttlSec) {
+        Entry e = entry(ip);
+        long until = System.currentTimeMillis() + ttlSec * 1000;
+        if (until >= e.blockedUntil) { e.blockedUntil = until; e.blockedName = name; }
+    }
+
+    /** Blocked name if this IP should be refused, else null (no IP-level block). */
+    static synchronized String check(String ip) {
         Entry e = map.get(ip);
-        if (e != null && !e.blocked && e.expires > System.currentTimeMillis()) {
-            L.d("ip " + ip + " shared with allowed " + e.name + ", not blocking for " + name);
-            return;
-        }
-        put(ip, new Entry(name, true, System.currentTimeMillis() + ttlSec * 1000));
+        if (e == null) return null;
+        long now = System.currentTimeMillis();
+        boolean blocked = e.blockedUntil > now, allowed = e.allowedUntil > now;
+        if (!blocked && !allowed) { map.remove(ip); return null; }
+        return blocked && !allowed ? e.blockedName : null;
     }
 
-    private static void put(String ip, Entry e) {
-        if (map.size() > MAX) { map.clear(); healed.clear(); attempts.clear(); }
-        map.put(ip, e);
-    }
-
-    /** Blocked name for this IP, or null if the connection may go ahead. */
-    static String check(String ip) {
+    /** True if both a blocked and an allowed name currently resolve to this IP. */
+    static synchronized boolean isShared(String ip) {
         Entry e = map.get(ip);
         long now = System.currentTimeMillis();
-        if (e == null || !e.blocked || e.expires < now) return null;
-        Long h = healed.get(ip);
-        if (h != null && h > now) return null;
-        long[] a = attempts.computeIfAbsent(ip, k -> new long[2]);
-        synchronized (a) {
-            if (now - a[0] > 2000) { a[0] = now; a[1] = 0; }
-            if (++a[1] >= 3) {
-                healed.put(ip, e.expires);
-                L.d("self-healed: " + ip + " (" + e.name + ") retried 3x in 2s, allowing");
-                return null;
-            }
-        }
-        return e.name;
+        return e != null && e.blockedUntil > now && e.allowedUntil > now;
     }
 
-    static void clear() { map.clear(); healed.clear(); attempts.clear(); }
+    static synchronized void clear() { map.clear(); }
+
+    static synchronized int size() { return map.size(); }
+
+    private static Entry entry(String ip) {
+        Entry e = map.get(ip);
+        if (e == null) {
+            if (map.size() >= MAX) evict();
+            e = new Entry();
+            map.put(ip, e);
+        }
+        return e;
+    }
+
+    /** Drops expired entries; if still full, drops the least-recently-used allowed-only entries. */
+    private static void evict() {
+        long now = System.currentTimeMillis();
+        for (Iterator<Map.Entry<String, Entry>> it = map.entrySet().iterator(); it.hasNext(); ) {
+            Entry e = it.next().getValue();
+            if (e.blockedUntil <= now && e.allowedUntil <= now) it.remove();
+        }
+        int target = MAX - MAX / 10; // free 10% so eviction is not run on every insert
+        for (Iterator<Map.Entry<String, Entry>> it = map.entrySet().iterator(); it.hasNext() && map.size() > target; ) {
+            if (it.next().getValue().blockedUntil <= now) it.remove();
+        }
+        for (Iterator<Map.Entry<String, Entry>> it = map.entrySet().iterator(); it.hasNext() && map.size() > target; ) {
+            it.next();
+            it.remove(); // only blocked entries left: oldest first
+        }
+    }
 }

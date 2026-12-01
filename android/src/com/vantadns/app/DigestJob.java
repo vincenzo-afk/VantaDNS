@@ -21,7 +21,13 @@ public class DigestJob extends JobService {
 
     static void schedule(Context ctx) {
         JobScheduler js = (JobScheduler) ctx.getSystemService(Context.JOB_SCHEDULER_SERVICE);
-        if (js == null || js.getPendingJob(ID) != null) return;
+        if (js == null) return;
+        android.app.job.JobInfo existing = js.getPendingJob(ID);
+        if (existing != null) {
+            // v3.0 mistakenly registered the app-update job under this id; reclaim it.
+            if (DigestJob.class.getName().equals(existing.getService().getClassName())) return;
+            js.cancel(ID);
+        }
         try {
             js.schedule(new JobInfo.Builder(ID, new ComponentName(ctx, DigestJob.class))
                     .setPeriodic(7L * 24 * 60 * 60 * 1000)

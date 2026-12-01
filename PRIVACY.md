@@ -12,17 +12,17 @@ VantaDNS is an on-device ad, tracker, and threat blocker. **We log nothing, run 
 
 ## 2. How the Local VPN Works
 
-- **Normal mode:** VantaDNS uses Android's `VpnService` to route only DNS lookups through a local on-device filter. Normal app traffic does not enter the VPN tunnel.
+- **Normal mode:** VantaDNS uses Android's `VpnService` to route DNS lookups through a local on-device filter. Normal app traffic does not enter the VPN tunnel. Apps that use their own encrypted DNS or an unlisted resolver can bypass this filter (see SECURITY.md).
 - **Ad-Strict mode:** When you explicitly enable Ad-Strict for selected apps, those apps' traffic is filtered locally on your phone (DNS, IP map, and TLS SNI). No traffic is sent to any VantaDNS server.
-- **In-memory activity log:** The Live Activity list holds only the last 60 lookups in RAM and is cleared when protection stops.
+- **In-memory data:** The Live Activity list (last 60 lookups), the DNS answer cache, Ad-Strict's IP map and leak alerts exist only in RAM and are wiped when protection stops. Nothing of this is written to disk.
 - **Aggregate counters:** Weekly and monthly block counts and tracker company totals are stored locally on your device. No websites, timestamps, or browsing histories are saved.
 - **No logs:** Release builds never write domain names, client addresses, or DNS packets to logs or files.
 
 ## 3. Data Sent to Third Parties
 
-VantaDNS operates no servers. Blocked lookups never leave the phone. Nothing below is sent to the developer.
+VantaDNS operates no servers. Blocked lookups are answered on the phone and are never sent to any resolver (in Normal and Ad-Strict mode). Nothing below is sent to the developer.
 
-- **Encrypted DNS Resolvers (required for DNS to work):** Allowed DNS lookups are sent encrypted (DoH/DoT) directly to the resolver profile you choose in the app. Each query goes to one provider; the profile's second provider (**Cloudflare**, **Google**, or **Quad9**) is asked only if the first fails or does not answer within 2 seconds. Those resolvers see the allowed domain lookups you make. There is no unencrypted fallback.
+- **Encrypted DNS Resolvers (required for DNS to work):** Allowed DNS lookups are sent encrypted (DoH/DoT) directly to the resolver profile you choose in the app. Each query goes to one provider; the profile's second provider (**Cloudflare**, **Google**, or **Quad9**) is asked only if the first fails or does not answer within 2 seconds. Those resolvers see the allowed domain lookups you make, together with your network's IP address and the time of each lookup; their own privacy policies govern retention. When protection starts, VantaDNS sends one `example.com` lookup to the preferred resolver to open the encrypted connection early. There is no unencrypted fallback.
 - **Blocklist Downloads (Optional, Default Off):** Blocklists ship inside the app. VantaDNS downloads updated HaGeZi blocklists from **jsDelivr** (`cdn.jsdelivr.net`) only when you tap **Update now**, or weekly on unmetered Wi-Fi if you enable **Auto-update blocklists weekly**.
 - **Decoy Queries and Prefetch (Optional, Default Off):** If enabled, extra lookups are sent to your chosen resolver.
 - **App Update Checks (Required):** VantaDNS queries GitHub (`api.github.com`) when you open the app (at most once every 15 minutes) and about every 12 hours in the background, to compare the latest `app-v*` release version. New versions must be installed to keep using the app; ad blocking keeps running until you do. No user or device identifiers are sent. If you tap **Update**, the signed APK and its `.sha256` checksum are downloaded from GitHub Releases.

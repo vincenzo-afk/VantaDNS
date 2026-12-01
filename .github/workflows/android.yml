@@ -63,15 +63,19 @@ jobs:
           VER="$(sed -n 's/.*android:versionName="\([^"]*\)".*/\1/p' android/AndroidManifest.xml | head -n1)"
           cp android/build/VantaDNS.apk "android/build/VantaDNS-${VER}-ci.apk"
 
+      - name: Security regression tests (DNS/TLS parsers + fuzzing, IP map, backup, updater)
+        run: bash android/tools/security_tests.sh
+
       - name: Upload CI APK artifact
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: VantaDNS-ci-apk
           path: android/build/VantaDNS-*-ci.apk
 
-  # Release: only on app-v* tags, behind the protected "release" environment, which holds the
-  # signing secrets. Configure required reviewers / tag protection on that environment in
-  # repo Settings -> Environments.
+  # Release: only on app-v* tags. Live repository protections (verify in Settings):
+  #  - "release" environment: deployments allowed only from app-v* tags;
+  #  - ruleset "protect-release-tags": app-v* tags can be created/moved/deleted only by admins;
+  #  - signing secrets are read only by the build step; tests run before anything is published.
   release:
     if: startsWith(github.ref, 'refs/tags/app-v')
     runs-on: ubuntu-latest
@@ -122,6 +126,10 @@ jobs:
           bash android/build.sh
           VER="$(sed -n 's/.*android:versionName="\([^"]*\)".*/\1/p' android/AndroidManifest.xml | head -n1)"
           cp android/build/VantaDNS.apk "android/build/VantaDNS-${VER}.apk"
+
+      # Runs before publishing and without access to the signing secrets.
+      - name: Security regression tests (must pass before anything is published)
+        run: bash android/tools/security_tests.sh
           (cd android/build && sha256sum "VantaDNS-${VER}.apk" > "VantaDNS-${VER}.apk.sha256")
 
       - name: Publish GitHub Release

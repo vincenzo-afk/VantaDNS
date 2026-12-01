@@ -160,6 +160,12 @@ final class Blocklist {
         sp.edit().putInt("lines_" + file, lines).apply();
     }
 
+    /** Core domains that a legitimate blocklist never contains (see accept()). */
+    static final Set<String> CANARY = new HashSet<>(Arrays.asList(
+            "google.com", "www.google.com", "gstatic.com", "googleapis.com", "android.com",
+            "apple.com", "icloud.com", "microsoft.com", "windowsupdate.com", "cloudflare.com",
+            "wikipedia.org", "github.com", "githubusercontent.com", "mozilla.org", "jsdelivr.net"));
+
     private static final long MAX_LIST_BYTES = 64L * 1024 * 1024;
     private static final int MAX_RULES = 3_000_000, MAX_LINE = 512;
 
@@ -169,6 +175,9 @@ final class Blocklist {
         if (line.isEmpty() || line.charAt(0) == '#') return false;
         if (line.startsWith("*.")) line = line.substring(2);
         if (!validDomain(line)) return false;
+        // Integrity canary: no genuine ad/tracker list blocks these. A list that does is broken or
+        // tampered with, and is rejected as a whole (the previous good list stays active).
+        if (CANARY.contains(line)) throw new java.io.IOException("list blocks core domain " + line + "; rejected");
         o.write((line + "\n").getBytes("US-ASCII"));
         return true;
     }
@@ -224,8 +233,18 @@ final class Blocklist {
 
     static void loadRules(Context ctx) {
         SharedPreferences sp = ctx.getSharedPreferences("vanta", 0);
-        userAllow = new HashSet<>(sp.getStringSet("allow", new HashSet<>()));
-        userBlock = new HashSet<>(sp.getStringSet("block", new HashSet<>()));
+        userAllow = validRules(sp, "allow");
+        userBlock = validRules(sp, "block");
+    }
+
+    /** Stored rules, keeping only valid multi-label hostnames (so "com" can never allow all of .com). */
+    private static Set<String> validRules(SharedPreferences sp, String key) {
+        Set<String> out = new HashSet<>();
+        try {
+            for (String d : sp.getStringSet(key, new HashSet<>())) if (d != null && validDomain(d)) out.add(d);
+        } catch (ClassCastException ignored) {
+        }
+        return out;
     }
 
     /** Cycles a domain: listed/blocked -> user-allowed; allowed -> user-blocked; user rule -> removed. */

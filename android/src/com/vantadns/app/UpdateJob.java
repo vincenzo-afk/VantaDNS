@@ -14,7 +14,7 @@ import android.content.Context;
  */
 public class UpdateJob extends JobService {
     private static final int BLOCKLISTS = 7;
-    private static final int APP_UPDATE = 8;
+    private static final int APP_UPDATE = 9; // 8 is DigestJob's id
 
     static void schedule(Context ctx) {
         JobScheduler js = (JobScheduler) ctx.getSystemService(Context.JOB_SCHEDULER_SERVICE);

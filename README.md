@@ -54,8 +54,8 @@ System-wide ad blocking on Android usually requires rooting, third-party VPN pro
 
 *   🛡️ **Native Local-VPN App (No Root)**: Filters DNS on-device via Android `VpnService` with zero-wakeup `poll()` packet handling.
 *   🔐 **Encrypted Upstream DNS**: Routes allowed lookups over DoH / DoT to Cloudflare, Google, or Quad9 one provider per query (the next is asked only if the first fails); no plaintext fallback.
-*   🎯 **Ad-Strict Full-Tunnel Mode**: Optional `hev-socks5-tunnel` native full-tunnel filtering for selected apps (DNS, IP map, TLS SNI, and forced DoT/DNS capture).
-*   🕵️ **CNAME Uncloaking & Bypass Guard**: Catches first-party tracker aliases and blocks hidden app DoH/DoT bypasses.
+*   🎯 **Ad-Strict Full-Tunnel Mode**: Optional `hev-socks5-tunnel` full-tunnel filtering for selected apps: DNS to any server, DNS-informed IP blocking, fail-closed TLS SNI checks, and DoT/DoQ/QUIC refused so apps fall back to inspectable TLS. Limits are listed in [SECURITY.md](SECURITY.md).
+*   🕵️ **CNAME Uncloaking & Bypass Guard**: Catches first-party tracker aliases and blocks lookups of known DoH/DoT providers that apps use to sneak around the filter.
 *   🎭 **Anti-Profiling & Leak Detection**: Optional decoy queries, DNS data-leak heuristics, and per-app bypass rules.
 *   🔋 **Eco & Thermal Protection**: Automatically enters eco mode on low battery/battery saver and pauses protection if the phone gets critically hot.
 *   🔄 **Required App Updates**: When a new version is published, the app shows an in-app banner, an "Update required" screen and a notification; updates are SHA-256 and signing-certificate verified. Blocklists ship inside the APK, and weekly blocklist refresh is **off by default**.
@@ -169,7 +169,7 @@ VantaDNS/
 *   [x] Native Android local-VPN app (`android/`) with no root required
 *   [x] Encrypted upstream DNS over DoH and DoT (Cloudflare, Google, Quad9)
 *   [x] Ad-Strict full-tunnel mode (`hev-socks5-tunnel`) + TLS SNI filtering
-*   [x] CNAME uncloaking, hidden DoH/DoT bypass guard, and leak detection
+*   [x] CNAME uncloaking, known-DoH/DoT bypass guard, and DNS-tunnel leak detection (heuristic)
 *   [x] Home-screen widget, Quick Settings tile, and JSON backup/restore
 *   [x] Required in-app updates via GitHub Releases (`app-v*`), SHA-256 + signer verified
 *   [ ] Per-app custom DNS rules

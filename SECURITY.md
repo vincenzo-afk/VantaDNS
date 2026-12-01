@@ -6,8 +6,17 @@ We currently support and provide security updates for the following versions of 
 
 | Version | Supported |
 | :--- | :--- |
-| 1.2.x (Android App, `app-v*`) | ✅ Yes |
-| Older Android builds | ❌ No |
+| 3.x (Android App, `app-v3.*`) | ✅ Yes (updates are required in-app) |
+| 2.x and older | ❌ No: update to the latest release |
+
+## Security Model and Known Limits
+
+- **Normal mode** filters the DNS lookups Android sends to the VPN's DNS server. Lookups apps send to a handful of well-known public resolvers (IPv4, UDP/53) are captured and filtered too; other traffic to those resolver addresses (DNS over TCP, IPv6, DoH/DoT) is dropped so apps fall back to system DNS. Apps using an *unlisted* resolver, their own DoH/DoT/DoQ, or hard-coded IPs can bypass Normal mode.
+- **Ad-Strict mode** routes all traffic of the apps you select through an on-device filter: DNS to any server is filtered; DoT, DoQ and QUIC are refused (apps fall back to TCP TLS); TLS on 443/8443 must present a readable SNI that passes the blocklist (fail-closed). With Encrypted ClientHello only the outer public name is visible. Plain-text protocols on non-DNS ports are not inspected.
+- **DNS-tunnel detection** is a heuristic that alerts (and blocks only if you enable it); it is not a guarantee against exfiltration.
+- **Blocklists** come from HaGeZi via jsDelivr over HTTPS without publisher signatures. Downloads are size-, rule- and syntax-limited, rejected if they block core domains (canary check), and swapped in atomically.
+- **Updates** are accepted only from this repository's GitHub releases, must pass a SHA-256 check and be signed with the same certificate as the installed app.
+- Security regression tests and DNS/TLS parser fuzzing run in CI before every release (`android/tools/security_tests.sh`).
 
 ## Reporting a Vulnerability
 

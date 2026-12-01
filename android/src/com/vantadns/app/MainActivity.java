@@ -60,14 +60,21 @@ public class MainActivity extends Activity {
     /** Copies saved settings into the resolver; called by the activity, service and boot receiver. */
     static void applyPrefs(Context ctx) {
         SharedPreferences sp = ctx.getSharedPreferences("vanta", 0);
-        Resolver.profile = Math.min(sp.getInt("profile", 1), Resolver.PROFILES.length - 1);
-        Resolver.bypassGuard = sp.getBoolean("guard", true);
-        Resolver.prefetch = sp.getBoolean("prefetch", false);
-        Resolver.uncloak = sp.getBoolean("uncloak", true);
-        Decoys.enabled = sp.getBoolean("decoys", false);
-        TunnelDetector.enabled = sp.getBoolean("tunnel", true);
-        TunnelDetector.block = sp.getBoolean("tunnelBlock", false);
-        Power.setForcedEco(sp.getBoolean("eco", false));
+        int p;
+        try { p = sp.getInt("profile", 1); } catch (ClassCastException e) { p = 1; }
+        Resolver.profile = Math.max(0, Math.min(p, Resolver.PROFILES.length - 1));
+        Resolver.bypassGuard = bool(sp, "guard", true);
+        Resolver.prefetch = bool(sp, "prefetch", false);
+        Resolver.uncloak = bool(sp, "uncloak", true);
+        Decoys.enabled = bool(sp, "decoys", false);
+        TunnelDetector.enabled = bool(sp, "tunnel", true);
+        TunnelDetector.block = bool(sp, "tunnelBlock", false);
+        Power.setForcedEco(bool(sp, "eco", false));
+    }
+
+    /** Reads a boolean, tolerating a value of the wrong type left by an older/corrupt restore. */
+    private static boolean bool(SharedPreferences sp, String key, boolean def) {
+        try { return sp.getBoolean(key, def); } catch (ClassCastException e) { return def; }
     }
 
     @Override
@@ -494,6 +501,30 @@ public class MainActivity extends Activity {
 
     private static final int BACKUP_VERSION = 1, MAX_RULES = 10_000, MAX_BACKUP_CHARS = 2_000_000;
 
+    /** JSON backup settings -> plain map (arrays as lists) for BackupValidator. */
+    static java.util.Map<String, Object> backupValues(org.json.JSONObject settings) throws Exception {
+        java.util.Map<String, Object> raw = new java.util.HashMap<>();
+        for (java.util.Iterator<String> it = settings.keys(); it.hasNext(); ) {
+            String k = it.next();
+            Object v = settings.get(k);
+            if (v instanceof org.json.JSONArray) {
+                org.json.JSONArray a = (org.json.JSONArray) v;
+                if (a.length() > BackupValidator.MAX_ENTRIES) throw new Exception(k + " has too many entries");
+                java.util.List<Object> list = new java.util.ArrayList<>(a.length());
+                for (int i = 0; i < a.length(); i++) list.add(a.get(i));
+                v = list;
+            }
+            raw.put(k, v);
+        }
+        Set<String> cats = new HashSet<>();
+        for (String[] c : Blocklist.CATEGORIES) cats.add(c[0]);
+        try {
+            return BackupValidator.validate(raw, cats, Resolver.PROFILES.length);
+        } catch (IllegalArgumentException e) {
+            throw new Exception(e.getMessage());
+        }
+    }
+
     private void backup(android.net.Uri uri) throws Exception {
         org.json.JSONObject root = new org.json.JSONObject();
         root.put("app", "VantaDNS").put("version", BACKUP_VERSION);
@@ -525,21 +556,16 @@ public class MainActivity extends Activity {
         if (version < 1 || version > BACKUP_VERSION)
             throw new Exception("unsupported backup version " + version);
         org.json.JSONObject settings = root.getJSONObject("settings");
+        // Validate EVERYTHING first; nothing is written unless the whole file is acceptable.
+        java.util.Map<String, Object> ok = backupValues(settings);
         SharedPreferences.Editor ed = prefs().edit();
-        for (java.util.Iterator<String> it = settings.keys(); it.hasNext(); ) {
-            String k = it.next();
-            if (!backupKey(k)) continue;
-            Object v = settings.get(k);
-            if (v instanceof Boolean) ed.putBoolean(k, (Boolean) v);
-            else if (v instanceof Integer) ed.putInt(k, (Integer) v);
-            else if (v instanceof Long) ed.putLong(k, (Long) v);
-            else if (v instanceof String) ed.putString(k, (String) v);
-            else if (v instanceof org.json.JSONArray) {
-                Set<String> set = new HashSet<>();
-                org.json.JSONArray a = (org.json.JSONArray) v;
-                if (a.length() > MAX_RULES) throw new Exception(k + " has " + a.length() + " entries (max " + MAX_RULES + ")");
-                for (int i = 0; i < a.length(); i++) set.add(a.getString(i));
-                ed.putStringSet(k, set);
+        for (java.util.Map.Entry<String, Object> e : ok.entrySet()) {
+            Object v = e.getValue();
+            if (v instanceof Boolean) ed.putBoolean(e.getKey(), (Boolean) v);
+            else if (v instanceof Integer) ed.putInt(e.getKey(), (Integer) v);
+            else {
+                @SuppressWarnings("unchecked") Set<String> s = (Set<String>) v;
+                ed.putStringSet(e.getKey(), s);
             }
         }
         ed.commit();

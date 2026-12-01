@@ -1,0 +1,320 @@
+package com.vantadns.app;
+
+import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
+
+/**
+ * Plain-Java security regression tests (no Android runtime needed). Run by CI:
+ *   javac -cp android.jar:classes -d test-classes SecurityTests.java
+ *   java  -cp android.jar:classes:test-classes com.vantadns.app.SecurityTests
+ * Exits non-zero on the first failing check.
+ */
+public final class SecurityTests {
+    private static int passed;
+
+    public static void main(String[] args) {
+        dnsParser();
+        dnsCacheAndTtl();
+        sni();
+        ipMap();
+        validation();
+        updater();
+        fuzz();
+        System.out.println("ALL SECURITY TESTS PASSED (" + passed + " checks)");
+    }
+
+    private static void check(boolean ok, String what) {
+        if (!ok) {
+            System.err.println("FAIL: " + what);
+            System.exit(1);
+        }
+        passed++;
+    }
+
+    // ---------------------------------------------------------------- DNS builders
+
+    private static byte[] query(int id, String name, int qtype, byte[] additional, int arcount) {
+        ByteArrayOutputStream b = new ByteArrayOutputStream();
+        b.write(id >> 8); b.write(id); b.write(0x01); b.write(0x00);
+        b.write(0); b.write(1); b.write(0); b.write(0); b.write(0); b.write(0); b.write(0); b.write(arcount);
+        writeName(b, name);
+        b.write(qtype >> 8); b.write(qtype); b.write(0); b.write(1);
+        if (additional != null) b.write(additional, 0, additional.length);
+        return b.toByteArray();
+    }
+
+    private static void writeName(ByteArrayOutputStream b, String name) {
+        for (String l : name.split("\\.")) {
+            byte[] x = l.getBytes(StandardCharsets.US_ASCII);
+            b.write(x.length);
+            b.write(x, 0, x.length);
+        }
+        b.write(0);
+    }
+
+    /** Response to q with the given answer records appended (each already encoded). */
+    private static byte[] response(byte[] q, int an, int ns, byte[]... rrs) {
+        ByteArrayOutputStream b = new ByteArrayOutputStream();
+        int qe = Dns.questionEnd(q);
+        b.write(q, 0, qe);
+        for (byte[] rr : rrs) b.write(rr, 0, rr.length);
+        byte[] r = b.toByteArray();
+        r[2] = (byte) 0x81; r[3] = (byte) 0x80;
+        r[6] = (byte) (an >> 8); r[7] = (byte) an; r[8] = (byte) (ns >> 8); r[9] = (byte) ns;
+        r[10] = 0; r[11] = 0;
+        return r;
+    }
+
+    private static byte[] rr(int type, long ttl, byte[] rdata) {
+        ByteArrayOutputStream b = new ByteArrayOutputStream();
+        b.write(0xc0); b.write(12);
+        b.write(type >> 8); b.write(type); b.write(0); b.write(1);
+        b.write((int) (ttl >> 24)); b.write((int) (ttl >> 16)); b.write((int) (ttl >> 8)); b.write((int) ttl);
+        b.write(rdata.length >> 8); b.write(rdata.length);
+        b.write(rdata, 0, rdata.length);
+        return b.toByteArray();
+    }
+
+    // ---------------------------------------------------------------- tests
+
+    private static void dnsParser() {
+        byte[] q = query(0x1234, "Ads.Example.COM", 1, null, 0);
+        check(Dns.isQuery(q), "plain query accepted");
+        check("ads.example.com".equals(Dns.qname(q)), "qname lowercased with ASCII rules");
+
+        byte[] two = q.clone(); two[5] = 2;
+        check(!Dns.isQuery(two), "multi-question query rejected");
+        byte[] resp = q.clone(); resp[2] |= (byte) 0x80;
+        check(!Dns.isQuery(resp), "response packet is not treated as a query");
+        byte[] op = q.clone(); op[2] = (byte) (op[2] | 0x10);
+        check(!Dns.isQuery(op), "non-QUERY opcode rejected");
+
+        // Compression pointer inside the question: never parsed/forwarded.
+        byte[] ptr = {0, 1, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, (byte) 0xc0, 12, 0, 1, 0, 1};
+        check(Dns.qname(ptr) == null && !Dns.isQuery(ptr), "pointer in question rejected");
+
+        // Label containing a dot must not be read as two labels.
+        byte[] dotted = {0, 1, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 7, 'a', 'd', 's', '.', 'c', 'o', 'm', 0, 0, 1, 0, 1};
+        check(Dns.qname(dotted) == null, "label with embedded dot rejected");
+
+        // Name longer than 255 octets.
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < 5; i++) sb.append(i > 0 ? "." : "").append(new String(new char[60]).replace('\0', 'a'));
+        check(Dns.qname(query(1, sb.toString(), 1, null, 0)) == null, "name over 255 octets rejected");
+
+        // Self-referencing pointer in an answer name: no loop, no result.
+        byte[] loop = response(q, 1, 0, new byte[]{(byte) 0xc0, 0x1d, 0, 5, 0, 1, 0, 0, 0, 60, 0, 2, (byte) 0xc0, 0x1d});
+        check(Dns.cnameTargets(loop).isEmpty(), "pointer loop yields nothing");
+
+        // CNAME whose name runs past RDLENGTH is ignored.
+        byte[] cnameBad = response(q, 1, 0, rr(5, 60, new byte[]{3, 'x', 'y', 'z', (byte) 0xc0, 12, 9}));
+        check(Dns.cnameTargets(cnameBad).isEmpty(), "CNAME not filling RDATA exactly is ignored");
+        byte[] cnameOk = response(q, 1, 0, rr(5, 60, new byte[]{3, 't', 'r', 'k', (byte) 0xc0, 12}));
+        check(Collections.singletonList("trk.ads.example.com").equals(Dns.cnameTargets(cnameOk)), "valid compressed CNAME decoded");
+
+        // Response/query matching.
+        byte[] a = response(q, 1, 0, rr(1, 60, new byte[]{1, 2, 3, 4}));
+        check(Dns.answers(q, a), "matching response accepted");
+        byte[] wrongId = a.clone(); wrongId[1] ^= 1;
+        check(!Dns.answers(q, wrongId), "wrong transaction ID rejected");
+        byte[] wrongQ = response(query(0x1234, "other.example.com", 1, null, 0), 0, 0);
+        check(!Dns.answers(q, wrongQ), "different question rejected");
+        check(Dns.addresses(a).size() == 1 && "1.2.3.4".equals(Dns.addresses(a).get(0)[0]), "A record extracted");
+
+        // Synthesized replies keep ID/question and stay parseable.
+        byte[] blocked = Dns.blockedReply(q);
+        check(Dns.answers(q, blocked), "blocked reply answers the query");
+        check("0.0.0.0".equals(Dns.addresses(blocked).get(0)[0]), "blocked reply is 0.0.0.0");
+        check((Dns.formErr(q)[3] & 0x0f) == 1, "FORMERR rcode");
+        check((Dns.nxdomain(q)[3] & 0x0f) == 3, "NXDOMAIN rcode");
+    }
+
+    private static void dnsCacheAndTtl() {
+        byte[] plain = query(1, "example.com", 1, null, 0);
+        byte[] optDo = {0, 0, 41, 0x10, 0, 0, 0, (byte) 0x80, 0, 0, 0}; // OPT with DO bit
+        byte[] withDo = query(1, "example.com", 1, optDo, 1);
+        check(!Dns.cacheKey(plain).equals(Dns.cacheKey(withDo)), "EDNS DO bit changes the cache key");
+        byte[] cd = plain.clone(); cd[3] |= 0x10;
+        check(!Dns.cacheKey(plain).equals(Dns.cacheKey(cd)), "CD flag changes the cache key");
+        check(Dns.cacheKey(plain).equals(Dns.cacheKey(query(1, "EXAMPLE.com", 1, null, 0))), "case-insensitive cache key");
+
+        check(Dns.minTtl(response(plain, 1, 0, rr(1, 0, new byte[]{1, 1, 1, 1}))) == 0, "TTL 0 preserved (not cached)");
+        check(Dns.minTtl(response(plain, 1, 0, rr(1, 5, new byte[]{1, 1, 1, 1}))) == 5, "short TTL preserved");
+        // Negative answer: SOA TTL 900, MINIMUM 120 -> 120.
+        ByteArrayOutputStream soa = new ByteArrayOutputStream();
+        soa.write(0); soa.write(0);                    // MNAME root, RNAME root
+        for (long v : new long[]{1, 2, 3, 4, 120}) {
+            soa.write((int) (v >> 24)); soa.write((int) (v >> 16)); soa.write((int) (v >> 8)); soa.write((int) v);
+        }
+        byte[] neg = response(plain, 0, 1, rr(6, 900, soa.toByteArray()));
+        check(Dns.minTtl(neg) == 120, "negative TTL from SOA minimum");
+        check(Dns.minTtl(response(plain, 0, 0)) == 0, "no answers and no SOA: not cached");
+    }
+
+    private static byte[] clientHello(String sni) {
+        ByteArrayOutputStream body = new ByteArrayOutputStream();
+        body.write(3); body.write(3);
+        body.write(new byte[32], 0, 32);
+        body.write(0);                                     // session id
+        body.write(0); body.write(2); body.write(0x13); body.write(0x01);
+        body.write(1); body.write(0);                      // compression
+        ByteArrayOutputStream ext = new ByteArrayOutputStream();
+        if (sni != null) {
+            byte[] n = sni.getBytes(StandardCharsets.US_ASCII);
+            int listLen = 3 + n.length;
+            ext.write(0); ext.write(0);
+            ext.write((listLen + 2) >> 8); ext.write(listLen + 2);
+            ext.write(listLen >> 8); ext.write(listLen);
+            ext.write(0); ext.write(n.length >> 8); ext.write(n.length);
+            ext.write(n, 0, n.length);
+        }
+        byte[] e = ext.toByteArray();
+        body.write(e.length >> 8); body.write(e.length);
+        body.write(e, 0, e.length);
+        byte[] bb = body.toByteArray();
+        ByteArrayOutputStream hs = new ByteArrayOutputStream();
+        hs.write(1); hs.write(bb.length >> 16); hs.write(bb.length >> 8); hs.write(bb.length);
+        hs.write(bb, 0, bb.length);
+        return hs.toByteArray();
+    }
+
+    private static byte[] records(byte[] handshake, int... splits) {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        int start = 0;
+        int[] cuts = Arrays.copyOf(splits, splits.length + 1);
+        cuts[splits.length] = handshake.length;
+        for (int cut : cuts) {
+            int len = cut - start;
+            out.write(0x16); out.write(3); out.write(1); out.write(len >> 8); out.write(len);
+            out.write(handshake, start, len);
+            start = cut;
+        }
+        return out.toByteArray();
+    }
+
+    private static void sni() {
+        byte[] one = records(clientHello("Ads.Example.com"));
+        check("ads.example.com".equals(Sni.inspect(one, one.length)), "SNI extracted and lowercased");
+        for (int n = 0; n < one.length; n++) {
+            check(Sni.NEED_MORE.equals(Sni.inspect(one, n)), "partial ClientHello (" + n + " bytes) needs more, never allowed");
+        }
+        byte[] hs = clientHello("tracker.example.net");
+        byte[] split = records(hs, 3, 40);
+        check("tracker.example.net".equals(Sni.inspect(split, split.length)), "ClientHello split over 3 TLS records reassembled");
+        byte[] noSni = records(clientHello(null));
+        check(Sni.NO_SNI.equals(Sni.inspect(noSni, noSni.length)), "TLS without SNI reported (caller fails closed)");
+        byte[] http = "GET / HTTP/1.1\r\n".getBytes(StandardCharsets.US_ASCII);
+        check(Sni.NOT_TLS.equals(Sni.inspect(http, http.length)), "non-TLS detected");
+        byte[] bad = one.clone(); bad[5] = 2; // not a ClientHello
+        check(Sni.NO_SNI.equals(Sni.inspect(bad, bad.length)), "non-ClientHello handshake rejected");
+        check(!Sni.isName(Sni.NO_SNI) && !Sni.isName(Sni.NEED_MORE) && Sni.isName("a.b"), "status markers are not names");
+    }
+
+    private static void ipMap() {
+        IpMap.clear();
+        IpMap.markBlocked("10.0.0.1", "ads.example.com", 60);
+        check("ads.example.com".equals(IpMap.check("10.0.0.1")), "blocked-only IP is refused");
+        for (int i = 0; i < 50; i++) IpMap.check("10.0.0.1");
+        check(IpMap.check("10.0.0.1") != null, "no allow-after-retries self-heal");
+        IpMap.markAllowed("10.0.0.1", 60);
+        check(IpMap.check("10.0.0.1") == null && IpMap.isShared("10.0.0.1"), "shared IP deferred to SNI, not overwritten");
+        IpMap.markBlocked("10.0.0.2", "x.example", 60);
+        for (int i = 0; i < IpMap.MAX + 5000; i++) IpMap.markAllowed("192.168." + (i >> 8 & 255) + "." + (i & 255) + "." + i, 60);
+        check(IpMap.size() <= IpMap.MAX, "IP map stays bounded");
+        check(IpMap.check("10.0.0.2") != null, "overflow evicts allowed entries first, keeps blocked evidence");
+        IpMap.markBlocked("10.0.0.3", "old.example", 0);
+        check(IpMap.check("10.0.0.3") == null, "expired evidence ignored");
+        IpMap.clear();
+        check(IpMap.size() == 0, "IP map cleared");
+    }
+
+    private static void validation() {
+        check(!Blocklist.validDomain("com"), "single-label rule rejected");
+        check(!Blocklist.validDomain("-bad.example"), "bad label rejected");
+        check(Blocklist.validDomain("ads.example.com"), "normal domain accepted");
+        check(Blocklist.CANARY.contains("google.com"), "canary set present");
+
+        java.util.Set<String> cats = new java.util.HashSet<>(Arrays.asList("cat_social"));
+        Map<String, Object> ok = new HashMap<>();
+        ok.put("profile", 2); ok.put("decoys", true); ok.put("cat_social", false);
+        ok.put("allow", Arrays.asList("Example.org")); ok.put("strictApps", Arrays.asList("com.example.app"));
+        ok.put("wk_blocked", 5L); // ignored, not rejected
+        Map<String, Object> v = BackupValidator.validate(ok, cats, 3);
+        check(v.size() == 5 && ((java.util.Set<?>) v.get("allow")).contains("example.org"), "valid backup accepted");
+        check(rejects(map("profile", -1), cats), "negative profile rejected");
+        check(rejects(map("profile", 3), cats), "profile above range rejected");
+        check(rejects(map("decoys", "true"), cats), "string for boolean rejected");
+        check(rejects(map("allow", Arrays.asList("com")), cats), "allow rule 'com' rejected");
+        check(rejects(map("block", Arrays.asList(5)), cats), "non-string rule rejected");
+        check(rejects(map("bypassApps", Arrays.asList("not a package")), cats), "bad package name rejected");
+        check(rejects(map("allow", "example.org"), cats), "non-list rules rejected");
+    }
+
+    private static Map<String, Object> map(String k, Object v) {
+        Map<String, Object> m = new HashMap<>();
+        m.put(k, v);
+        return m;
+    }
+
+    private static boolean rejects(Map<String, Object> m, java.util.Set<String> cats) {
+        try {
+            BackupValidator.validate(m, cats, 3);
+            return false;
+        } catch (IllegalArgumentException e) {
+            return true;
+        }
+    }
+
+    private static void updater() {
+        check(AppUpdater.trustedHost("api.github.com") && AppUpdater.trustedHost("release-assets.githubusercontent.com"),
+                "GitHub hosts trusted");
+        check(!AppUpdater.trustedHost("evil.example") && !AppUpdater.trustedHost("github.com.evil.example"),
+                "other hosts refused");
+        check(AppUpdater.compareVersions("3.1", "3.0") > 0 && AppUpdater.compareVersions("3.0", "3.0") == 0
+                && AppUpdater.compareVersions("2.10", "2.9") > 0, "version comparison");
+        check(AppUpdater.ASSET_PREFIX.startsWith("https://github.com/vincenzo-afk/VantaDNS/releases/download/"),
+                "assets pinned to this repository");
+    }
+
+    /** Malformed-input fuzzing: parsers must never throw, hang, or return garbage types. */
+    private static void fuzz() {
+        Random rnd = new Random(42);
+        byte[] seedQ = query(7, "a.b.example.com", 28, null, 0);
+        byte[] seedR = response(seedQ, 2, 0, rr(5, 60, new byte[]{1, 'x', (byte) 0xc0, 12}), rr(28, 60, new byte[16]));
+        byte[] seedT = records(clientHello("fuzz.example.com"), 10);
+        long t0 = System.nanoTime();
+        for (int i = 0; i < 300_000; i++) {
+            byte[] p;
+            switch (i % 4) {
+                case 0: p = new byte[rnd.nextInt(600)]; rnd.nextBytes(p); break;
+                case 1: p = mutate(seedQ, rnd); break;
+                case 2: p = mutate(seedR, rnd); break;
+                default: p = mutate(seedT, rnd);
+            }
+            try {
+                Dns.isQuery(p); Dns.qname(p); Dns.questionEnd(p); Dns.cacheKey(p);
+                Dns.minTtl(p); Dns.cnameTargets(p); Dns.addresses(p); Dns.answers(seedQ, p);
+                if (Dns.questionEnd(p) > 0) { Dns.blockedReply(p); Dns.nxdomain(p); Dns.formErr(p); }
+                Dns.readName(p, rnd.nextInt(Math.max(1, p.length)));
+                for (int n = 0; n <= p.length; n += 1 + rnd.nextInt(64)) Sni.inspect(p, n);
+                Sni.inspect(p, p.length);
+            } catch (Throwable t) {
+                check(false, "parser threw " + t + " on fuzz case " + i);
+            }
+        }
+        check(System.nanoTime() - t0 < 120_000_000_000L, "fuzzing finished in bounded time");
+    }
+
+    private static byte[] mutate(byte[] seed, Random rnd) {
+        byte[] p = seed.clone();
+        for (int k = 0, n = 1 + rnd.nextInt(6); k < n; k++) p[rnd.nextInt(p.length)] = (byte) rnd.nextInt(256);
+        if (rnd.nextBoolean()) p = Arrays.copyOf(p, rnd.nextInt(p.length + 1));
+        return p;
+    }
+}
