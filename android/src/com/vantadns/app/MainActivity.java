@@ -44,8 +44,8 @@ public class MainActivity extends Activity {
     private TextView powerLabel, status, profileInfo, listInfo, speedResult;
     private TextView statBlocked, statTotal, statCache, statSpeed;
     private final Button[] profileButtons = new Button[Resolver.PROFILES.length];
-    private final ScrollView[] tabPages = new ScrollView[4];
-    private final Button[] tabButtons = new Button[4];
+    private final ScrollView[] tabPages = new ScrollView[5];
+    private final Button[] tabButtons = new Button[5];
     private int currentTab;
     private Button updateBtn, speedBtn, logFilter;
     private LinearLayout logBox, companyBox;
@@ -91,9 +91,15 @@ public class MainActivity extends Activity {
 
         FrameLayout pages = new FrameLayout(this);
         LinearLayout homePage = pageContainer();
-        TextView brand = label("VantaDNS", 26, TEXT, true);
-        brand.setGravity(Gravity.CENTER);
-        homePage.addView(brand);
+        LinearLayout brandRow = new LinearLayout(this);
+        brandRow.setGravity(Gravity.CENTER);
+        android.widget.ImageView logoView = new android.widget.ImageView(this);
+        logoView.setImageResource(R.drawable.ic);
+        LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(px(34), px(34));
+        llp.setMargins(0, 0, px(10), 0);
+        brandRow.addView(logoView, llp);
+        brandRow.addView(label("VantaDNS", 26, TEXT, true));
+        homePage.addView(brandRow);
         TextView tag = label("Ad blocker  •  Privacy  •  Fast DNS", 13, DIM, false);
         tag.setGravity(Gravity.CENTER);
         homePage.addView(tag);
@@ -101,10 +107,13 @@ public class MainActivity extends Activity {
         homePage.addView(statsGrid());
         homePage.addView(insightsCard());
 
+        LinearLayout dnsPage = pageContainer();
+        dnsPage.addView(label("DNS & Privacy", 22, TEXT, true));
+        dnsPage.addView(resolverCard());
+        dnsPage.addView(privacyCard());
+
         LinearLayout shieldPage = pageContainer();
-        shieldPage.addView(label("Protection", 22, TEXT, true));
-        shieldPage.addView(resolverCard());
-        shieldPage.addView(privacyCard());
+        shieldPage.addView(label("Shield & Battery", 22, TEXT, true));
         shieldPage.addView(strictCard());
         shieldPage.addView(shieldCard());
         shieldPage.addView(batteryCard());
@@ -125,8 +134,8 @@ public class MainActivity extends Activity {
         tip.setPadding(px(8), px(16), px(8), 0);
         morePage.addView(tip);
 
-        LinearLayout[] pageRoots = {homePage, shieldPage, listsPage, morePage};
-        for (int i = 0; i < 4; i++) {
+        LinearLayout[] pageRoots = {homePage, dnsPage, shieldPage, listsPage, morePage};
+        for (int i = 0; i < 5; i++) {
             ScrollView sv = new ScrollView(this);
             sv.setBackgroundColor(BG);
             sv.addView(pageRoots[i]);
@@ -138,16 +147,16 @@ public class MainActivity extends Activity {
         LinearLayout nav = new LinearLayout(this);
         nav.setOrientation(LinearLayout.HORIZONTAL);
         nav.setBackgroundColor(CARD);
-        nav.setPadding(px(8), px(6), px(8), px(6));
-        String[] tabNames = {"Home", "Shield", "Lists", "More"};
-        for (int i = 0; i < 4; i++) {
+        nav.setPadding(px(6), px(6), px(6), px(6));
+        String[] tabNames = {"Home", "DNS", "Shield", "Lists", "More"};
+        for (int i = 0; i < 5; i++) {
             final int idx = i;
             Button tb = flatButton(tabNames[i]);
-            tb.setTextSize(13);
+            tb.setTextSize(12);
             tb.setOnClickListener(v -> selectTab(idx));
             tabButtons[i] = tb;
             LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, px(40), 1);
-            tlp.setMargins(px(4), 0, px(4), 0);
+            tlp.setMargins(px(3), 0, px(3), 0);
             nav.addView(tb, tlp);
         }
         shell.addView(nav, new LinearLayout.LayoutParams(-1, -2));
@@ -156,11 +165,11 @@ public class MainActivity extends Activity {
         shell.setOnApplyWindowInsetsListener((v, in) -> {
             int top = in.getSystemWindowInsetTop() + px(14);
             for (LinearLayout pr : pageRoots) pr.setPadding(px(16), top, px(16), px(20));
-            nav.setPadding(px(8), px(6), px(8), in.getSystemWindowInsetBottom() + px(6));
+            nav.setPadding(px(6), px(6), px(6), in.getSystemWindowInsetBottom() + px(6));
             return in;
         });
         setContentView(shell);
-        selectTab(currentTab);
+        selectTab(Math.min(currentTab, 4));
         AppUpdater.checkOnLaunch(this);
     }
 
@@ -173,7 +182,7 @@ public class MainActivity extends Activity {
 
     private void selectTab(int idx) {
         currentTab = idx;
-        for (int i = 0; i < 4; i++) {
+        for (int i = 0; i < 5; i++) {
             boolean sel = i == idx;
             tabPages[i].setVisibility(sel ? View.VISIBLE : View.GONE);
             tabButtons[i].setBackground(sel ? round(GREEN_DARK, 12) : null);
