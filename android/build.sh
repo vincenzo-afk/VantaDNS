@@ -8,7 +8,22 @@ JAR="$SDK/platforms/android-35/android.jar"
 EXE=""; [[ -f "$BT/aapt2.exe" ]] && EXE=".exe"
 BAT=""; [[ -f "$BT/d8.bat" ]] && BAT=".bat"
 
-rm -rf build && mkdir -p build/classes build/dex build/gen
+rm -rf build && mkdir -p build/classes build/dex build/gen/com/vantadns/app
+
+UPDATER="${UPDATER:-1}"
+if [[ "$UPDATER" == "0" ]]; then
+  UPDATER_BOOL=false
+  grep -v 'REQUEST_INSTALL_PACKAGES' AndroidManifest.xml | grep -v 'InstallReceiver' > build/AndroidManifest.xml
+else
+  UPDATER_BOOL=true
+  cp AndroidManifest.xml build/AndroidManifest.xml
+fi
+cat > build/gen/com/vantadns/app/BuildFlags.java <<EOF
+package com.vantadns.app;
+final class BuildFlags {
+    static final boolean UPDATER_ENABLED = $UPDATER_BOOL;
+}
+EOF
 
 # Native tunnel for Ad-Strict mode (hev-socks5-tunnel, git submodule). Rebuilt only when missing.
 NDK="${ANDROID_NDK_HOME:-$(ls -d "$SDK"/ndk/* | tail -1)}"
@@ -23,13 +38,23 @@ if [[ ! -f build-native/libs/arm64-v8a/libhev-socks5-tunnel.so ]]; then
 fi
 python -I tools/build_blocklist.py
 "$BT/aapt2$EXE" compile --dir res -o build/res.zip
-"$BT/aapt2$EXE" link -I "$JAR" --manifest AndroidManifest.xml -A assets --java build/gen -o build/base.apk build/res.zip
+"$BT/aapt2$EXE" link -I "$JAR" --manifest build/AndroidManifest.xml -A assets --java build/gen -o build/base.apk build/res.zip
 javac -encoding UTF-8 --release 11 -classpath "$JAR" -d build/classes $(find src build/gen -name '*.java')
 "$BT/d8$BAT" --release --min-api 26 --lib "$JAR" --output build/dex $(find build/classes -name '*.class')
 (cd build/dex && jar uf ../base.apk classes.dex)
 mkdir -p build/apklib/lib && cp -r build-native/libs/* build/apklib/lib/
 (cd build/apklib && jar uf ../base.apk lib)
 "$BT/zipalign$EXE" -f -p 4 build/base.apk build/aligned.apk
+if [[ -z "${KEYSTORE:-}" ]]; then
+  echo "WARNING: debug-signed: this build can NOT be updated by release-signed builds" >&2
+fi
 KS="${KEYSTORE:-$HOME/.android/debug.keystore}"
-"$BT/apksigner$BAT" sign --ks "$KS" --ks-pass "pass:${KS_PASS:-android}" --out build/VantaDNS.apk build/aligned.apk
+SIGN_ARGS=(--ks "$KS" --ks-pass "pass:${KS_PASS:-android}")
+if [[ -n "${KEY_ALIAS:-}" ]]; then
+  SIGN_ARGS+=(--ks-key-alias "$KEY_ALIAS")
+fi
+if [[ -n "${KEY_PASS:-}" ]]; then
+  SIGN_ARGS+=(--key-pass "pass:$KEY_PASS")
+fi
+"$BT/apksigner$BAT" sign "${SIGN_ARGS[@]}" --out build/VantaDNS.apk build/aligned.apk
 ls -la build/VantaDNS.apk
