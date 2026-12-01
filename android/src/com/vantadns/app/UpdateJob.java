@@ -36,6 +36,10 @@ public class UpdateJob extends JobService {
             } catch (Exception e) {
                 ok = false;
             }
+            try {
+                AppUpdater.backgroundCheck(this);
+            } catch (Throwable ignored) {
+            }
             jobFinished(params, !ok);
         }).start();
         return true;
