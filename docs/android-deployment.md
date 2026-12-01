@@ -1,5 +1,7 @@
 # VantaDNS — Android Deployment Guide
 
+> **Recommended:** For everyday on-device ad blocking, use the **native VantaDNS Android App** (`android/`), which runs a local `VpnService` without Termux or root. See the main [README](../README.md#getting-started) for APK installation and `android/build.sh` instructions.
+
 This guide details how to transition your working VantaDNS platform from the PC reference server to an old Android smartphone (`aarch64` / `ARM64` architecture) to serve as a low-power (3-5W), dedicated 24/7 personal DNS appliance.
 
 ---
