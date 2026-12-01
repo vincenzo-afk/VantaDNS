@@ -75,13 +75,13 @@ public class InstallReceiver extends BroadcastReceiver {
             return "Update cancelled.";
         }
         if (lower.contains("incompatible") || lower.contains("signatures") || lower.contains("certificate")) {
-            return "This update is signed with a different key; uninstall and reinstall once.";
+            return "Installed build has a different signing key (old debug build). Uninstall once and install the release APK; future updates will work automatically.";
         }
         if (lower.contains("downgrade") || lower.contains("version")) {
             return "Cannot install: the installed version is newer or conflicts.";
         }
         if (status == PackageInstaller.STATUS_FAILURE_CONFLICT) {
-            return "This update is signed with a different key; uninstall and reinstall once.";
+            return "Installed build has a different signing key (old debug build). Uninstall once and install the release APK; future updates will work automatically.";
         }
         if (status == PackageInstaller.STATUS_FAILURE_INCOMPATIBLE) {
             return "Update is incompatible with this device or installed version.";
