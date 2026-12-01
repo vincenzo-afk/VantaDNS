@@ -30,7 +30,7 @@ def symlinks(repo):
             yield path
 
 
-links = list(symlinks(src))
+links = [rel for rel in symlinks(src) if not os.path.islink(os.path.join(src, rel))]
 # Resolve repeatedly: a link may point at another link.
 for _ in range(5):
     pending = []
