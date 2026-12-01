@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 # Builds a tiny APK using only the Android SDK (no Gradle). Output: build/VantaDNS.apk
+# CI (ubuntu-latest) needs: SDK build-tools 35.0.0, android-35 platform, NDK, Python 3,
+# actions/checkout with submodules: recursive, and ANDROID_HOME set (LOCALAPPDATA is Windows-only).
 set -euo pipefail
 cd "$(dirname "$0")"
 SDK="${ANDROID_HOME:-$LOCALAPPDATA/Android/Sdk}"
