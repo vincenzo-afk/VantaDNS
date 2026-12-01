@@ -44,6 +44,9 @@ public class MainActivity extends Activity {
     private TextView powerLabel, status, profileInfo, listInfo, speedResult;
     private TextView statBlocked, statTotal, statCache, statSpeed;
     private final Button[] profileButtons = new Button[Resolver.PROFILES.length];
+    private final ScrollView[] tabPages = new ScrollView[4];
+    private final Button[] tabButtons = new Button[4];
+    private int currentTab;
     private Button updateBtn, speedBtn, logFilter;
     private LinearLayout logBox, companyBox;
     private TextView insightText, decoyText, alertsText, ecoText;
@@ -80,49 +83,109 @@ public class MainActivity extends Activity {
         DigestJob.schedule(this);
         new Thread(() -> { try { Blocklist.load(this); } catch (Exception ignored) { } }).start();
         dp = getResources().getDisplayMetrics().density;
+        if (b != null) currentTab = b.getInt("tab", 0);
 
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(px(16), px(20), px(16), px(28));
+        LinearLayout shell = new LinearLayout(this);
+        shell.setOrientation(LinearLayout.VERTICAL);
+        shell.setBackgroundColor(BG);
 
+        FrameLayout pages = new FrameLayout(this);
+        LinearLayout homePage = pageContainer();
         TextView brand = label("VantaDNS", 26, TEXT, true);
         brand.setGravity(Gravity.CENTER);
-        root.addView(brand);
+        homePage.addView(brand);
         TextView tag = label("Ad blocker  •  Privacy  •  Fast DNS", 13, DIM, false);
         tag.setGravity(Gravity.CENTER);
-        root.addView(tag);
+        homePage.addView(tag);
+        homePage.addView(hero());
+        homePage.addView(statsGrid());
+        homePage.addView(insightsCard());
 
-        root.addView(hero());
-        root.addView(statsGrid());
-        root.addView(insightsCard());
-        root.addView(resolverCard());
-        root.addView(privacyCard());
-        root.addView(strictCard());
-        root.addView(shieldCard());
-        root.addView(batteryCard());
-        root.addView(categoriesCard());
-        root.addView(blocklistCard());
-        root.addView(logCard());
-        root.addView(settingsCard());
+        LinearLayout shieldPage = pageContainer();
+        shieldPage.addView(label("Protection", 22, TEXT, true));
+        shieldPage.addView(resolverCard());
+        shieldPage.addView(privacyCard());
+        shieldPage.addView(strictCard());
+        shieldPage.addView(shieldCard());
+        shieldPage.addView(batteryCard());
 
+        LinearLayout listsPage = pageContainer();
+        listsPage.addView(label("Blocklists & Activity", 22, TEXT, true));
+        listsPage.addView(categoriesCard());
+        listsPage.addView(blocklistCard());
+        listsPage.addView(logCard());
+
+        LinearLayout morePage = pageContainer();
+        morePage.addView(label("More", 22, TEXT, true));
+        morePage.addView(settingsCard());
         TextView tip = label("For full coverage: Settings > Network > Private DNS > Off, and "
                 + "Settings > VPN > VantaDNS > Always-on. Everything runs on your phone; nothing is logged.",
                 12, DIM, false);
         tip.setGravity(Gravity.CENTER);
         tip.setPadding(px(8), px(16), px(8), 0);
-        root.addView(tip);
+        morePage.addView(tip);
 
-        ScrollView sv = new ScrollView(this);
-        sv.setBackgroundColor(BG);
+        LinearLayout[] pageRoots = {homePage, shieldPage, listsPage, morePage};
+        for (int i = 0; i < 4; i++) {
+            ScrollView sv = new ScrollView(this);
+            sv.setBackgroundColor(BG);
+            sv.addView(pageRoots[i]);
+            tabPages[i] = sv;
+            pages.addView(sv, new FrameLayout.LayoutParams(-1, -1));
+        }
+        shell.addView(pages, new LinearLayout.LayoutParams(-1, 0, 1));
+
+        LinearLayout nav = new LinearLayout(this);
+        nav.setOrientation(LinearLayout.HORIZONTAL);
+        nav.setBackgroundColor(CARD);
+        nav.setPadding(px(8), px(6), px(8), px(6));
+        String[] tabNames = {"Home", "Shield", "Lists", "More"};
+        for (int i = 0; i < 4; i++) {
+            final int idx = i;
+            Button tb = flatButton(tabNames[i]);
+            tb.setTextSize(13);
+            tb.setOnClickListener(v -> selectTab(idx));
+            tabButtons[i] = tb;
+            LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, px(40), 1);
+            tlp.setMargins(px(4), 0, px(4), 0);
+            nav.addView(tb, tlp);
+        }
+        shell.addView(nav, new LinearLayout.LayoutParams(-1, -2));
+
         // Android 15 draws apps edge-to-edge: keep content clear of the status and navigation bars.
-        sv.setOnApplyWindowInsetsListener((v, in) -> {
-            root.setPadding(px(16), in.getSystemWindowInsetTop() + px(16), px(16),
-                    in.getSystemWindowInsetBottom() + px(28));
+        shell.setOnApplyWindowInsetsListener((v, in) -> {
+            int top = in.getSystemWindowInsetTop() + px(14);
+            for (LinearLayout pr : pageRoots) pr.setPadding(px(16), top, px(16), px(20));
+            nav.setPadding(px(8), px(6), px(8), in.getSystemWindowInsetBottom() + px(6));
             return in;
         });
-        sv.addView(root);
-        setContentView(sv);
+        setContentView(shell);
+        selectTab(currentTab);
         AppUpdater.checkOnLaunch(this);
+    }
+
+    private LinearLayout pageContainer() {
+        LinearLayout p = new LinearLayout(this);
+        p.setOrientation(LinearLayout.VERTICAL);
+        p.setPadding(px(16), px(20), px(16), px(20));
+        return p;
+    }
+
+    private void selectTab(int idx) {
+        currentTab = idx;
+        for (int i = 0; i < 4; i++) {
+            boolean sel = i == idx;
+            tabPages[i].setVisibility(sel ? View.VISIBLE : View.GONE);
+            tabButtons[i].setBackground(sel ? round(GREEN_DARK, 12) : null);
+            tabButtons[i].setTextColor(sel ? GREEN : MUTED);
+            tabButtons[i].setTypeface(sel ? Typeface.create("sans-serif-medium", Typeface.NORMAL) : Typeface.DEFAULT);
+        }
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        out.putInt("tab", currentTab);
     }
 
     // ---- sections ---------------------------------------------------------------------------
