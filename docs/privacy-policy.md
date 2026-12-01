@@ -58,6 +58,8 @@ When AdGuard Home automatically updates blocklists, it makes HTTP/HTTPS GET requ
 - `https://easylist.to` (EasyList, EasyPrivacy)
 - `https://raw.githubusercontent.com` (Steven Black's list)
 
+On the **VantaDNS Android App**, blocklists are fetched from `cdn.jsdelivr.net`, and if **Check for app updates** is enabled (default on), the app checks `https://api.github.com/repos/vincenzo-afk/VantaDNS/releases` for newer `app-v*` releases and downloads the signed APK + `.sha256` from GitHub only when you tap **Update**. No tokens, analytics, or device identifiers are sent.
+
 These requests reveal your public IP address to those servers. The requests contain no query history or personal data. They are simple file downloads.
 
 ### What Is NOT Sent Externally
