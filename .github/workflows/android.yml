@@ -126,11 +126,11 @@ jobs:
           bash android/build.sh
           VER="$(sed -n 's/.*android:versionName="\([^"]*\)".*/\1/p' android/AndroidManifest.xml | head -n1)"
           cp android/build/VantaDNS.apk "android/build/VantaDNS-${VER}.apk"
+          (cd android/build && sha256sum "VantaDNS-${VER}.apk" > "VantaDNS-${VER}.apk.sha256")
 
       # Runs before publishing and without access to the signing secrets.
       - name: Security regression tests (must pass before anything is published)
         run: bash android/tools/security_tests.sh
-          (cd android/build && sha256sum "VantaDNS-${VER}.apk" > "VantaDNS-${VER}.apk.sha256")
 
       - name: Publish GitHub Release
         env:
