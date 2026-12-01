@@ -439,7 +439,7 @@ public class BlockerService extends VpnService implements Runnable, Power.Listen
         if (nm == null) return;
         String base = TunnelDetector.baseDomain(name);
         Notification n = new Notification.Builder(this, CHANNEL)
-                .setSmallIcon(R.drawable.ic)
+                .setSmallIcon(R.drawable.ic_stat)
                 .setContentTitle("Possible DNS data leak: " + base)
                 .setContentText((app != null ? app + ": " : "") + reason)
                 .setStyle(new Notification.BigTextStyle().bigText((app != null ? "App: " + app + "\n" : "")
@@ -477,7 +477,7 @@ public class BlockerService extends VpnService implements Runnable, Power.Listen
         if (nm == null) return;
         if (!hot) { nm.cancel(NOTE_HOT); return; }
         Notification n = new Notification.Builder(this, CHANNEL)
-                .setSmallIcon(R.drawable.ic)
+                .setSmallIcon(R.drawable.ic_stat)
                 .setContentTitle("VantaDNS paused: phone is very hot")
                 .setContentText("Protection resumes automatically once it cools down.")
                 .setOngoing(true)

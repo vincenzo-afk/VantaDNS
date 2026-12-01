@@ -60,7 +60,7 @@ public class InstallReceiver extends BroadcastReceiver {
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         String title = "Tap to finish installing VantaDNS" + (ver != null && !ver.isEmpty() ? " v" + ver : "");
         Notification note = new Notification.Builder(ctx, CHANNEL)
-                .setSmallIcon(R.drawable.ic)
+                .setSmallIcon(R.drawable.ic_stat)
                 .setContentTitle(title)
                 .setContentText("Android needs your confirmation to complete the update.")
                 .setContentIntent(pi)

@@ -266,7 +266,7 @@ final class AppUpdater {
             PendingIntent open = PendingIntent.getActivity(ctx, 0,
                     new Intent(ctx, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
             Notification note = new Notification.Builder(ctx, "updates")
-                    .setSmallIcon(R.drawable.ic)
+                    .setSmallIcon(R.drawable.ic_stat)
                     .setContentTitle("VantaDNS v" + info.version + " is available")
                     .setContentText("Tap to review and install the update.")
                     .setContentIntent(open)
