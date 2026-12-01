@@ -181,3 +181,10 @@ Final:
 │  └──────────────────────────────────────────────┘   │
 └─────────────────────────────────────────────────────┘
 ```
+
+## Shipped Native Android App (`android/`)
+
+The primary Android distribution is a self-contained Java 11 app (`com.vantadns.app`) built directly with Android SDK tools (no Gradle/AndroidX):
+- **`BlockerService`**: Local `VpnService` excluding its own package (`addDisallowedApplication`) in normal mode, or scoping `hev-socks5-tunnel` (`StrictProxy`) to selected apps in Ad-Strict mode.
+- **`Resolver` & `Blocklist`**: FNV-1a 64-bit sorted hash table, CNAME uncloaking, DoH/DoT upstream racing, and weekly Wi-Fi `UpdateJob`.
+- **`AppUpdater` & `InstallReceiver`**: Checks GitHub Releases (`app-v*`), verifies SHA-256 over HTTPS-only redirects, and installs via `PackageInstaller` (`MODE_FULL_INSTALL`). `BootReceiver` resumes the VPN after `MY_PACKAGE_REPLACED`.
