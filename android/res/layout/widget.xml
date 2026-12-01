@@ -37,7 +37,7 @@
                 android:layout_height="wrap_content"
                 android:letterSpacing="0.04"
                 android:text="●  OFF"
-                android:textColor="#8B97AD"
+                android:textColor="#8A8F98"
                 android:textSize="11sp"
                 android:textStyle="bold" />
         </LinearLayout>
@@ -55,7 +55,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="0"
-                android:textColor="#F1F5F9"
+                android:textColor="#F4F4F5"
                 android:textSize="26sp"
                 android:textStyle="bold" />
 
@@ -64,7 +64,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginStart="6dp"
                 android:text="blocked today"
-                android:textColor="#8B97AD"
+                android:textColor="#8A8F98"
                 android:textSize="12sp" />
         </LinearLayout>
 
@@ -76,7 +76,7 @@
             android:ellipsize="end"
             android:maxLines="1"
             android:text="Tap button to start blocking"
-            android:textColor="#5B6780"
+            android:textColor="#5C6066"
             android:textSize="11sp" />
     </LinearLayout>
 
@@ -87,7 +87,7 @@
         android:background="@drawable/widget_btn_off"
         android:gravity="center"
         android:text="OFF"
-        android:textColor="#F1F5F9"
+        android:textColor="#F4F4F5"
         android:textSize="13sp"
         android:textStyle="bold" />
 </LinearLayout>

@@ -32,11 +32,11 @@ import java.util.TreeMap;
 
 public class MainActivity extends Activity {
     private static final String REPO_URL = "https://github.com/vincenzo-afk/VantaDNS";
-    private static final int BG = Color.parseColor("#0A0E1A"), CARD = Color.parseColor("#131A2B"),
-            CARD2 = Color.parseColor("#1C2540"), GREEN = Color.parseColor("#22C55E"),
-            GREEN_DARK = Color.parseColor("#14532D"), RED = Color.parseColor("#F87171"),
-            TEXT = Color.parseColor("#F1F5F9"), MUTED = Color.parseColor("#8B97AD"),
-            DIM = Color.parseColor("#5B6780"), OFF = Color.parseColor("#2A3450");
+    private static final int BG = Color.parseColor("#08090A"), CARD = Color.parseColor("#111214"),
+            CARD2 = Color.parseColor("#1A1C1F"), GREEN = Color.parseColor("#FFFFFF"),
+            GREEN_DARK = Color.parseColor("#23252A"), RED = Color.parseColor("#F4F4F5"),
+            TEXT = Color.parseColor("#F4F4F5"), MUTED = Color.parseColor("#8A8F98"),
+            DIM = Color.parseColor("#5C6066"), OFF = Color.parseColor("#272A30");
 
     private float dp;
     private FrameLayout power;
@@ -270,7 +270,7 @@ public class MainActivity extends Activity {
     private void confirmStrict() {
         if (!prefs().getBoolean("strict", false)) { restartTunnel(); return; }
         android.text.SpannableString title = new android.text.SpannableString("Turn on Ad-Strict?");
-        title.setSpan(new android.text.style.ForegroundColorSpan(Color.parseColor("#EF4444")), 0, title.length(), 0);
+        title.setSpan(new android.text.style.ForegroundColorSpan(TEXT), 0, title.length(), 0);
         new AlertDialog.Builder(this)
                 .setTitle(title)
                 .setMessage("Warning: Ad-Strict filters only selected apps. All other apps will temporarily "
@@ -627,7 +627,9 @@ public class MainActivity extends Activity {
     private LinearLayout card(String title, String subtitle) {
         LinearLayout c = new LinearLayout(this);
         c.setOrientation(LinearLayout.VERTICAL);
-        c.setBackground(round(CARD, 18));
+        GradientDrawable cardBg = round(CARD, 18);
+        cardBg.setStroke(px(1), Color.parseColor("#1F2126"));
+        c.setBackground(cardBg);
         c.setPadding(px(16), px(14), px(16), px(14));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
         lp.setMargins(px(4), px(12), px(4), 0);
@@ -791,7 +793,7 @@ public class MainActivity extends Activity {
         for (QueryLog.Entry e : QueryLog.snapshot()) {
             if (blockedOnly && !e.blocked) continue;
             TextView t = label((e.blocked ? "✕   " : "✓   ") + e.name, 13,
-                    e.blocked ? RED : Color.parseColor("#C7D2E4"), false);
+                    e.blocked ? TEXT : MUTED, false);
             t.setSingleLine(true);
             t.setPadding(px(2), px(7), px(2), px(7));
             String domain = e.name.split(" ")[0]; // cloaked entries read "name -> target"
@@ -867,7 +869,7 @@ public class MainActivity extends Activity {
         for (int i = 0; i < profileButtons.length; i++) {
             boolean sel = i == Resolver.profile;
             profileButtons[i].setBackground(sel ? round(GREEN, 10) : null);
-            profileButtons[i].setTextColor(sel ? Color.parseColor("#04210F") : TEXT);
+            profileButtons[i].setTextColor(sel ? BG : TEXT);
         }
         profileInfo.setText(Resolver.PROFILE_INFO[Resolver.profile]
                 + (on && n > 0 ? "\nFastest right now: " + Resolver.lastUpstream : ""));
@@ -896,7 +898,7 @@ public class MainActivity extends Activity {
             if (sb.length() > 600) break;
         }
         alertsText.setText(sb.length() == 0 ? "No suspicious DNS activity seen." : sb);
-        alertsText.setTextColor(sb.length() == 0 ? MUTED : Color.parseColor("#F59E0B"));
+        alertsText.setTextColor(sb.length() == 0 ? MUTED : TEXT);
         String why = Power.reason();
         ecoText.setText(BlockerService.thermalPaused ? "Paused: phone is very hot. Resumes when cool."
                 : why != null ? "Eco mode active (" + why + ")." : "Normal mode.");

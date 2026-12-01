@@ -54,7 +54,7 @@ public class VantaWidget extends AppWidgetProvider {
                 : eco != null ? "●  PROTECTED · ECO"
                 : "●  PROTECTED";
         v.setTextViewText(R.id.w_state, state);
-        v.setTextColor(R.id.w_state, hot ? 0xFFF59E0B : on ? 0xFF22C55E : 0xFF8B97AD);
+        v.setTextColor(R.id.w_state, hot ? 0xFFD4D4D8 : on ? 0xFFFFFFFF : 0xFF8A8F98);
         long today = Stats.todayBlocked(ctx), week = Stats.weekBlocked(ctx);
         v.setTextViewText(R.id.w_count, String.format("%,d", today));
         String top = Stats.topCompany(ctx);
@@ -62,7 +62,7 @@ public class VantaWidget extends AppWidgetProvider {
                 ? "Tap button to start blocking"
                 : compact(week) + " this week" + (top != null ? " · top: " + top : ""));
         v.setTextViewText(R.id.w_toggle, hot ? "HOT" : on ? "ON" : "OFF");
-        v.setTextColor(R.id.w_toggle, hot ? 0xFFF59E0B : on ? 0xFF22C55E : 0xFFF1F5F9);
+        v.setTextColor(R.id.w_toggle, hot ? 0xFFD4D4D8 : on ? 0xFFFFFFFF : 0xFF8A8F98);
         v.setInt(R.id.w_toggle, "setBackgroundResource",
                 hot ? R.drawable.widget_btn_paused : on ? R.drawable.widget_btn_on : R.drawable.widget_btn_off);
         Intent toggle = new Intent(ctx, VantaWidget.class).setAction(ACTION_TOGGLE);

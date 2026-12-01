@@ -25,10 +25,10 @@ final class Legal {
                 + "some apps, and VantaDNS is not a security guarantee.\n\n"
                 + "Contact: " + CONTACT_EMAIL);
         t.setTextSize(14);
-        t.setTextColor(Color.parseColor("#F1F5F9"));
+        t.setTextColor(Color.parseColor("#F4F4F5"));
         t.setPadding(pad, (int) (16 * dp), pad, (int) (8 * dp));
         ScrollView sv = new ScrollView(activity);
-        sv.setBackgroundColor(Color.parseColor("#131A2B"));
+        sv.setBackgroundColor(Color.parseColor("#111214"));
         sv.addView(t);
         new AlertDialog.Builder(activity, android.R.style.Theme_Material_Dialog_Alert)
                 .setTitle("VPN & Privacy Disclosure")
@@ -83,10 +83,10 @@ final class Legal {
                 + "Distributed under the GNU General Public License v3.0 WITHOUT ANY WARRANTY.\n"
                 + "Full text: https://www.gnu.org/licenses/gpl-3.0.txt");
         t.setTextSize(13);
-        t.setTextColor(Color.parseColor("#F1F5F9"));
+        t.setTextColor(Color.parseColor("#F4F4F5"));
         t.setPadding(pad, (int) (16 * dp), pad, (int) (8 * dp));
         ScrollView sv = new ScrollView(activity);
-        sv.setBackgroundColor(Color.parseColor("#131A2B"));
+        sv.setBackgroundColor(Color.parseColor("#111214"));
         sv.addView(t);
         new AlertDialog.Builder(activity, android.R.style.Theme_Material_Dialog_Alert)
                 .setTitle("Third-party licenses")
