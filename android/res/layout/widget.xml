@@ -46,7 +46,8 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
-            android:gravity="baseline"
+            android:baselineAligned="true"
+            android:gravity="bottom"
             android:orientation="horizontal">
 
             <TextView
