@@ -42,11 +42,11 @@
 
 ## <a name="about-the-project"></a>About the Project
 
-**VantaDNS** is a custom-built DNS filtering engine engineered in Rust to provide comprehensive, system-wide protection against advertisements, trackers, telemetry, and malicious domains. Unlike traditional cloud-based DNS services, VantaDNS is designed to run locally on your Android device using [Termux](https://termux.dev). This ensures that your DNS queries never leave your device until they are securely forwarded to trusted upstream resolvers like Cloudflare, Google, or Quad9.
+**VantaDNS** is a standalone Android ad, tracker, and threat blocker built as a lightweight native app (`android/`), backed by an optional Rust DNS core (`dns-core/`) for desktop/server/Termux setups. On Android, VantaDNS creates an on-device local `VpnService` tunnel—no root required—so your DNS queries are filtered locally before allowed lookups leave your phone over encrypted DNS-over-HTTPS (DoH) or DNS-over-TLS (DoT).
 
 ### The Problem It Solves
 
-Achieving system-wide ad blocking on Android typically necessitates device rooting, paid VPN subscriptions, or reliance on third-party DNS providers that may log your browsing history. VantaDNS eliminates these requirements by operating on `localhost`, intercepting DNS traffic through a local UDP forwarder, and returning `NXDOMAIN` for over 800,000 known ad and tracker domains.
+System-wide ad blocking on Android usually requires rooting, third-party VPN providers that route all your traffic through remote servers, or trusting closed-source blockers. VantaDNS keeps filtering 100% on-device: normal app traffic never enters the tunnel in standard mode, nothing is logged to disk or sent to any VantaDNS server, and you stay in control with per-app bypasses, Ad-Strict full-tunnel mode, and open-source code.
 
 ---
 
