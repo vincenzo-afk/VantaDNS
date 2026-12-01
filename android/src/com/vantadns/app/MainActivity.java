@@ -350,10 +350,17 @@ public class MainActivity extends Activity {
                 + "Cloudflare, Google or Quad9.\n"
                 + "• The live log lives in memory only (last 60 lookups) and is gone when protection stops.\n"
                 + "• Stats are just counters per week and per tracker company. No sites, no times.\n"
-                + "• Internet is used only for DNS and blocklist downloads from jsDelivr (HaGeZi lists).\n"
+                + "• Internet is used only for DNS and blocklist downloads from jsDelivr (HaGeZi lists)"
+                + (BuildFlags.UPDATER_ENABLED
+                        ? ", and, if you leave 'Check for app updates' on, a version check against GitHub (api.github.com) and the update download from GitHub.\n"
+                        : ".\n")
                 + "• No analytics, no ads, no accounts, no third-party SDKs.\n\n"
                 + "Permissions: VPN (sees DNS lookups only, not your traffic), Internet, notifications "
-                + "(weekly digest), start at boot.\n\n"
+                + "(weekly digest" + (BuildFlags.UPDATER_ENABLED ? " & update alerts" : "") + "), start at boot"
+                + (BuildFlags.UPDATER_ENABLED
+                        ? ", install permission (only used when you tap Update, to install a new VantaDNS from GitHub. Android always asks you to confirm)."
+                        : ".")
+                + "\n\n"
                 + "Do not trust us, check the code:\ngithub.com/vincenzo-afk/VantaDNS (MIT license)", 14, TEXT, false);
         t.setPadding(px(22), px(16), px(22), px(8));
         ScrollView sv = new ScrollView(this);
@@ -370,7 +377,7 @@ public class MainActivity extends Activity {
     /** Settings worth carrying to another phone: no stats, no list bookkeeping. */
     private static boolean backupKey(String k) {
         return !(k.startsWith("wk_") || k.startsWith("mo_") || k.startsWith("lines_")
-                || k.equals("updated") || k.equals("on"));
+                || k.startsWith("upd_") || k.equals("updated") || k.equals("on"));
     }
 
     private static final int BACKUP_VERSION = 1, MAX_RULES = 10_000, MAX_BACKUP_CHARS = 2_000_000;
