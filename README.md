@@ -1,23 +1,15 @@
-# VantaDNS
-
 <div align="center">
 
-```text
-██╗   ██╗ █████╗ ██╗   ██╗███████╗██╗      ██████╗ ██████╗ ███████╗██████╗
-██║   ██║██╔══██╗██║   ██║██╔════╝██║     ██╔═══██╗██╔══██╗██╔════╝██╔══██╗
-██║   ██║███████║██║   ██║█████╗  ██║     ██║   ██║██████╔╝█████╗  ██████╔╝
-╚██╗ ██╔╝██╔══██║██║   ██║██╔══╝  ██║     ██║   ██║██╔══██╗██╔══╝  ██╔══██╗
- ╚████╔╝ ██║  ██║╚██████╔╝██║     ███████╗╚██████╔╝██║  ██║███████╗██║  ██║
-  ╚═══╝  ╚═╝  ╚═╝ ╚═════╝ ╚═╝     ╚══════╝ ╚═════╝ ╚═╝  ╚═╝╚══════╝╚═╝  ╚═╝
-         DNS — High-performance, privacy-focused ad & tracker blocker
-```
+<img src="docs/assets/logo.png" alt="VantaDNS Logo" width="140" />
 
-**A high-performance, privacy-focused custom Rust DNS filtering engine and caching resolver that blocks ads and trackers system-wide — runs directly on your Android phone via Termux, no root required.**
+# VantaDNS
+
+**Privacy-first, system-wide ad & tracker blocker for Android — native local-VPN app with encrypted DoH/DoT, Ad-Strict full-tunnel mode, and zero telemetry.**
 
 [![Rust CI](https://github.com/vincenzo-afk/VantaDNS/actions/workflows/rust.yml/badge.svg)](https://github.com/vincenzo-afk/VantaDNS/actions/workflows/rust.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![Version](https://img.shields.io/badge/version-0.1.0-blue.svg)](https://github.com/vincenzo-afk/VantaDNS/releases)
-[![Platform](https://img.shields.io/badge/platform-Android%20%7C%20Linux%20%7C%20macOS%20%7C%20Windows-lightgrey.svg)](https://github.com/vincenzo-afk/VantaDNS)
+[![Android App](https://img.shields.io/badge/Android%20App-v1.2-22C55E.svg)](https://github.com/vincenzo-afk/VantaDNS/releases)
+[![Platform](https://img.shields.io/badge/platform-Android%208%2B%20%7C%20Linux%20%7C%20macOS%20%7C%20Windows-lightgrey.svg)](https://github.com/vincenzo-afk/VantaDNS)
 
 [**Repository**](https://github.com/vincenzo-afk/VantaDNS) • [**Documentation**](docs/) • [**Report Bug**](https://github.com/vincenzo-afk/VantaDNS/issues) • [**Request Feature**](https://github.com/vincenzo-afk/VantaDNS/issues)
 
