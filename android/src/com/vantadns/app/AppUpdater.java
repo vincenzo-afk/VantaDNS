@@ -400,7 +400,10 @@ final class AppUpdater {
                                 + "then come back.", Toast.LENGTH_LONG).show();
                     }
                 })
-                .setNegativeButton("Not now", (d, w) -> refreshBanner(activity))
+                .setNegativeButton("Not now", (d, w) -> {
+                    refreshBanner(activity);
+                    if (!deferred(activity)) showUpdateDialog(activity, info); // still required
+                })
                 .show();
     }
 
@@ -409,14 +412,23 @@ final class AppUpdater {
         String m = e.getMessage() == null ? "" : e.getMessage().toLowerCase(Locale.ROOT);
         if (m.contains("checksum") || m.contains("signed") || m.contains("signature"))
             return "The downloaded update could not be verified as genuine, so it was not installed. Please try again.";
-        if (m.contains("too large") || m.contains("host") || m.contains("https"))
+        if (e instanceof java.net.UnknownHostException || e instanceof java.io.IOException && !m.contains("refused"))
+            return "Couldn't download the update. Check your internet connection and try again.";
+        if (m.contains("too large") || m.contains("refused download host") || m.contains("refused non-https"))
             return "The update file looked wrong, so it was not installed. Please try again later.";
         return "Couldn't download the update. Check your internet connection and try again.";
     }
 
+    /** Only one download at a time (e.g. after a screen rotation the gate can be tapped again). */
+    private static final AtomicBoolean DOWNLOADING = new AtomicBoolean(false);
+
     static void startDownload(Activity activity, ReleaseInfo info) {
         if (!activity.getPackageManager().canRequestPackageInstalls()) {
             askInstallPermission(activity, info);
+            return;
+        }
+        if (!DOWNLOADING.compareAndSet(false, true)) {
+            Toast.makeText(activity, "The update is already downloading\u2026", Toast.LENGTH_SHORT).show();
             return;
         }
 
@@ -446,7 +458,7 @@ final class AppUpdater {
                 })
                 .show();
 
-        new Thread(() -> {
+        new Thread(() -> { try {
             File apk = apkFile(activity);
             if (apk.exists()) apk.delete();
             try {
@@ -500,7 +512,7 @@ final class AppUpdater {
                     showUpdateDialog(activity, info); // let the user retry; no way around it
                 });
             }
-        }, "vanta-upd-dl").start();
+        } finally { DOWNLOADING.set(false); } }, "vanta-upd-dl").start();
     }
 
     private static File apkFile(Context ctx) {
