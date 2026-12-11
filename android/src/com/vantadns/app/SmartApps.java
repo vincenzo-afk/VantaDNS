@@ -95,16 +95,31 @@ final class SmartApps {
         return out;
     }
 
-    /** The apps the VPN should cover in smart mode (filled automatically on first use). */
+    /** Apps the user deliberately removed from the protected set: never re-added automatically. */
+    static final String REMOVED = "smartRemoved";
+
+    /**
+     * The apps the VPN should cover in smart mode. Re-detected each time protection starts, so
+     * ad-heavy apps installed while VantaDNS was off are picked up too; apps the user removed in
+     * the picker stay removed.
+     */
     static Set<String> chosen(Context ctx) {
         SharedPreferences sp = ctx.getSharedPreferences("vanta", 0);
-        if (!sp.getBoolean(AUTO_DONE, false)) {
-            Set<String> auto = detect(ctx);
-            auto.addAll(safeSet(sp, KEY));
-            sp.edit().putStringSet(KEY, auto).putBoolean(AUTO_DONE, true).apply();
-            return auto;
-        }
-        return safeSet(sp, KEY);
+        Set<String> set = safeSet(sp, KEY), removed = safeSet(sp, REMOVED);
+        Set<String> auto = detect(ctx);
+        auto.removeAll(removed);
+        boolean changed = set.addAll(auto) || !sp.getBoolean(AUTO_DONE, false);
+        if (changed) sp.edit().putStringSet(KEY, set).putBoolean(AUTO_DONE, true).apply();
+        return set;
+    }
+
+    /** Records the user's picker choice: removals are remembered so detection won't undo them. */
+    static void saveChoice(Context ctx, Set<String> before, Set<String> after) {
+        SharedPreferences sp = ctx.getSharedPreferences("vanta", 0);
+        Set<String> removed = safeSet(sp, REMOVED);
+        for (String p : before) if (!after.contains(p)) removed.add(p);
+        removed.removeAll(after);
+        sp.edit().putStringSet(KEY, new HashSet<>(after)).putStringSet(REMOVED, removed).apply();
     }
 
     /** Adds a newly installed app if it is ad-heavy. Returns true if the set changed. */
@@ -113,6 +128,7 @@ final class SmartApps {
         PackageManager pm = ctx.getPackageManager();
         if (!adHeavy(pm, pkg, browsers(pm))) return false;
         SharedPreferences sp = ctx.getSharedPreferences("vanta", 0);
+        if (safeSet(sp, REMOVED).contains(pkg)) return false; // the user removed it before
         Set<String> s = safeSet(sp, KEY);
         if (!s.add(pkg)) return false;
         sp.edit().putStringSet(KEY, s).apply();

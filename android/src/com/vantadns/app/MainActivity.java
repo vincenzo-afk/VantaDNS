@@ -212,8 +212,8 @@ public class MainActivity extends Activity {
         if (info == null) {
             updateBanner.setVisibility(View.GONE);
         } else {
-            updateBannerText.setText("VantaDNS v" + info.version + " is ready. You're on v"
-                    + AppUpdater.currentVersion(this) + "; this update is required.");
+            updateBannerText.setText("Version " + info.version + " is ready (you have "
+                    + AppUpdater.currentVersion(this) + "). Tap Update now — it takes about a minute.");
             updateBanner.setVisibility(View.VISIBLE);
         }
     }
@@ -931,6 +931,7 @@ public class MainActivity extends Activity {
                 String[] labels = byLabel.keySet().toArray(new String[0]);
                 String[] pkgs = byLabel.values().toArray(new String[0]);
                 Set<String> chosen = new HashSet<>(prefs().getStringSet(prefKey, new HashSet<>()));
+                Set<String> before = new HashSet<>(chosen);
                 boolean[] checked = new boolean[pkgs.length];
                 for (int i = 0; i < pkgs.length; i++) checked[i] = chosen.contains(pkgs[i]);
                 pickerDialog = new AlertDialog.Builder(this)
@@ -939,7 +940,8 @@ public class MainActivity extends Activity {
                             if (on) chosen.add(pkgs[i]); else chosen.remove(pkgs[i]);
                         })
                         .setPositiveButton("Save", (d, w) -> {
-                            prefs().edit().putStringSet(prefKey, chosen).apply();
+                            if (SmartApps.KEY.equals(prefKey)) SmartApps.saveChoice(this, before, chosen);
+                            else prefs().edit().putStringSet(prefKey, chosen).apply();
                             restartTunnel();
                         })
                         .setNegativeButton("Cancel", null)
@@ -1113,6 +1115,8 @@ public class MainActivity extends Activity {
             int smartN = BlockerService.smartCount;
             smartText.setText(!bool(prefs(), "smart", true) ? "Off: VantaDNS handles every app's lookups."
                     : !BlockerService.running ? "Turn protection on to start."
+                    : BlockerService.smartLockdown ? "Paused: Android's \"Block connections without VPN\" is on, which "
+                            + "would cut off every other app. All apps are protected instead."
                     : smartN > 0 ? "Protecting " + smartN + " ad-heavy app(s). Resting while you use anything else."
                     : "No ad-heavy apps found yet, so all apps are protected.");
         }

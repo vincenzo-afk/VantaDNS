@@ -229,6 +229,7 @@ final class AppUpdater {
     static void checkOnLaunch(Activity activity) {
         if (!BuildFlags.UPDATER_ENABLED) return;
         ReleaseInfo known = pending(activity);
+        if (resumePendingUpdate(activity)) return; // back from the permission screen: just continue
         if (known != null && !deferred(activity)) showUpdateDialog(activity, known);
         refreshBanner(activity);
 
@@ -349,12 +350,13 @@ final class AppUpdater {
         if (activity.isFinishing() || activity.isDestroyed()) return;
         if (requiredDialog != null && requiredOwner == activity && requiredDialog.isShowing()) return;
         requiredOwner = activity;
-        String notes = info.notes.isEmpty() ? "" : "\n\nWhat's new:\n" + info.notes;
+        String notes = info.notes.isEmpty() ? "" : "\n\nWhat's new\n" + info.notes;
         boolean canDefer = failures(activity, info.version) >= FAILS_BEFORE_DEFER;
         AlertDialog.Builder b = new AlertDialog.Builder(activity, android.R.style.Theme_Material_Dialog_Alert)
-                .setTitle("Update required: v" + info.version)
-                .setMessage("A new version of VantaDNS is available and must be installed to keep "
-                        + "using the app. Ad blocking stays on while you update." + notes
+                .setTitle("VantaDNS v" + info.version + " is ready")
+                .setMessage("Please update to keep using the app. It takes about a minute and ad blocking "
+                        + "keeps working meanwhile. At the end Android asks you to confirm: just tap Install."
+                        + notes
                         + (canDefer ? "\n\nThe update could not be installed. You can try again, or continue "
                         + "for now and you'll be asked again tomorrow." : ""))
                 .setCancelable(false)
@@ -366,17 +368,55 @@ final class AppUpdater {
         requiredDialog = b.show();
     }
 
+    /** Update waiting for the user to grant "install unknown apps"; resumed automatically on return. */
+    private static volatile ReleaseInfo resumeAfterPermission;
+
+    /** Called from MainActivity.onResume: continue an update once the permission was granted. */
+    static boolean resumePendingUpdate(Activity activity) {
+        ReleaseInfo info = resumeAfterPermission;
+        if (info == null || !activity.getPackageManager().canRequestPackageInstalls()) return false;
+        resumeAfterPermission = null;
+        startDownload(activity, info);
+        return true;
+    }
+
+    /** Step 1 (only the first time): explain, then open Android's "install unknown apps" page. */
+    private static void askInstallPermission(Activity activity, ReleaseInfo info) {
+        if (activity.isFinishing() || activity.isDestroyed()) return;
+        new AlertDialog.Builder(activity, android.R.style.Theme_Material_Dialog_Alert)
+                .setTitle("One-time step: allow updates")
+                .setMessage("Android needs your permission once before VantaDNS can install its own updates.\n\n"
+                        + "1. Tap \"Open settings\".\n"
+                        + "2. Turn on \"Allow from this source\".\n"
+                        + "3. Come back (press Back). The update continues by itself.")
+                .setCancelable(false)
+                .setPositiveButton("Open settings", (d, w) -> {
+                    resumeAfterPermission = info;
+                    try {
+                        activity.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                Uri.parse("package:" + activity.getPackageName())));
+                    } catch (ActivityNotFoundException e) {
+                        Toast.makeText(activity, "Open Settings > Apps > VantaDNS > Install unknown apps, allow it, "
+                                + "then come back.", Toast.LENGTH_LONG).show();
+                    }
+                })
+                .setNegativeButton("Not now", (d, w) -> refreshBanner(activity))
+                .show();
+    }
+
+    /** Plain-language message for a failed update attempt. */
+    private static String friendlyError(Exception e) {
+        String m = e.getMessage() == null ? "" : e.getMessage().toLowerCase(Locale.ROOT);
+        if (m.contains("checksum") || m.contains("signed") || m.contains("signature"))
+            return "The downloaded update could not be verified as genuine, so it was not installed. Please try again.";
+        if (m.contains("too large") || m.contains("host") || m.contains("https"))
+            return "The update file looked wrong, so it was not installed. Please try again later.";
+        return "Couldn't download the update. Check your internet connection and try again.";
+    }
+
     static void startDownload(Activity activity, ReleaseInfo info) {
         if (!activity.getPackageManager().canRequestPackageInstalls()) {
-            Toast.makeText(activity,
-                    "Allow installs from this source, then come back and tap Update again.",
-                    Toast.LENGTH_LONG).show();
-            try {
-                activity.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                        Uri.parse("package:" + activity.getPackageName())));
-            } catch (ActivityNotFoundException e) {
-                Toast.makeText(activity, "Open Settings to allow unknown app installs.", Toast.LENGTH_LONG).show();
-            }
+            askInstallPermission(activity, info);
             return;
         }
 
@@ -386,7 +426,7 @@ final class AppUpdater {
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(pad, pad, pad, pad);
         TextView status = new TextView(activity);
-        status.setText("Downloading v" + info.version + "...");
+        status.setText("Downloading the update…");
         status.setTextSize(14);
         box.addView(status);
         ProgressBar bar = new ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal);
@@ -397,7 +437,7 @@ final class AppUpdater {
 
         AtomicBoolean cancelled = new AtomicBoolean(false);
         AlertDialog dlg = new AlertDialog.Builder(activity, android.R.style.Theme_Material_Dialog_Alert)
-                .setTitle("Updating VantaDNS")
+                .setTitle("Updating to v" + info.version)
                 .setView(box)
                 .setCancelable(false)
                 .setNegativeButton("Cancel", (d, w) -> {
@@ -417,17 +457,21 @@ final class AppUpdater {
                                 bar.setIndeterminate(false);
                                 bar.setMax(100);
                                 bar.setProgress((int) ((read * 100L) / total));
-                                status.setText(String.format(Locale.US, "Downloading v%s (%.1f / %.1f MB)",
-                                        info.version, read / 1048576.0, total / 1048576.0));
+                                status.setText(String.format(Locale.US, "Downloading the update… %d%%  (%.1f of %.1f MB)",
+                                        (int) ((read * 100L) / total), read / 1048576.0, total / 1048576.0));
                             } else {
-                                status.setText(String.format(Locale.US, "Downloading v%s (%.1f MB)",
-                                        info.version, read / 1048576.0));
+                                status.setText(String.format(Locale.US, "Downloading the update… (%.1f MB)",
+                                        read / 1048576.0));
                             }
                         }));
                 if (cancelled.get()) {
                     apk.delete();
                     return;
                 }
+                activity.runOnUiThread(() -> {
+                    bar.setIndeterminate(true);
+                    status.setText("Checking the update is genuine…");
+                });
                 if (!expectedSha.equalsIgnoreCase(actualSha)) {
                     apk.delete();
                     throw new Exception("Checksum mismatch; update aborted.");
@@ -438,7 +482,8 @@ final class AppUpdater {
                     apk.delete();
                     throw new Exception("Update is not signed by the VantaDNS release key; aborted.");
                 }
-                activity.runOnUiThread(() -> status.setText("Starting installer..."));
+                activity.runOnUiThread(() -> status.setText("Verified ✓\n\nAndroid will now ask \"Do you want to "
+                        + "install this update?\" — tap Install. VantaDNS restarts by itself afterwards."));
                 installApk(activity, apk, info.version);
                 activity.runOnUiThread(() -> {
                     if (dlg.isShowing()) dlg.dismiss();
@@ -446,8 +491,8 @@ final class AppUpdater {
             } catch (Exception e) {
                 apk.delete();
                 if (cancelled.get()) return;
-                String msg = e.getMessage() != null ? e.getMessage() : "Download failed";
-                L.w("app update download/install failed: " + msg);
+                String msg = friendlyError(e);
+                L.w("app update download/install failed");
                 recordFailure(activity, info.version);
                 activity.runOnUiThread(() -> {
                     if (dlg.isShowing()) dlg.dismiss();

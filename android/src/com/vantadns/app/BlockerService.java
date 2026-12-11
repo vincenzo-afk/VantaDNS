@@ -69,6 +69,8 @@ public class BlockerService extends VpnService implements Runnable, Power.Listen
     static volatile boolean running, thermalPaused;
     /** Apps covered by Smart battery mode in the current tunnel (0 = all apps are covered). */
     static volatile int smartCount;
+    /** Smart mode is switched on but suspended because Android's VPN lockdown is enabled. */
+    static volatile boolean smartLockdown;
 
     /** Smart mode: a newly installed ad-heavy app is added and the tunnel picks it up. */
     private final android.content.BroadcastReceiver packageAdded = new android.content.BroadcastReceiver() {
@@ -240,7 +242,11 @@ public class BlockerService extends VpnService implements Runnable, Power.Listen
                 .setBlocking(false);
         Set<String> bypass = getSharedPreferences("vanta", 0).getStringSet("bypassApps", new HashSet<>());
         smartCount = 0;
-        if (SmartApps.enabled(this)) {
+        // With Android's "Block connections without VPN" (lockdown), every app outside the VPN
+        // has NO internet, so Smart mode's per-app scoping would cut off all other apps. In that
+        // case cover every app instead.
+        smartLockdown = Build.VERSION.SDK_INT >= 29 && isLockdownEnabled();
+        if (SmartApps.enabled(this) && !smartLockdown) {
             // Smart battery mode: only ad-heavy apps use the VPN; every other app's DNS goes
             // straight to the network, so VantaDNS sleeps while they are in use.
             for (String pkg : SmartApps.chosen(this)) {
