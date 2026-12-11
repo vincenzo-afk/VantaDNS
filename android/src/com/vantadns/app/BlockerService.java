@@ -170,6 +170,7 @@ public class BlockerService extends VpnService implements Runnable, Power.Listen
         Resolver.clearCache();
         IpMap.clear();
         TunnelDetector.reset();
+        Diag.reset();
     }
 
     /** Strict mode's packet work happens in native code; this thread just sleeps until woken. */
@@ -403,7 +404,15 @@ public class BlockerService extends VpnService implements Runnable, Power.Listen
         pool.execute(() -> {
             byte[] r = Resolver.resolve(q);
             if (r == null) return;
-            String cloaked = name == null ? null : cloakedTracker(name, r);
+            String bad = Blocklist.isUserAllowed(name) ? null : AnswerGuard.check(name, r);
+            if (bad != null) {
+                // Malicious-looking answer (e.g. DNS rebinding to a LAN address): never handed out.
+                AnswerGuard.record(bad);
+                QueryLog.add(name + " ⚠ " + bad, true);
+                write(out, p, ihl, Dns.servFail(q));
+                return;
+            }
+            String cloaked = cloakedTracker(name, r);
             if (cloaked != null) {
                 blocked.incrementAndGet();
                 QueryLog.add(name + " → " + cloaked, true);
@@ -453,8 +462,22 @@ public class BlockerService extends VpnService implements Runnable, Power.Listen
             TunnelDetector.record(name, tunnel, "Ad-Strict app");
             if (TunnelDetector.block) { strictBlock(name); return Dns.nxdomain(q); }
         }
+        int qtype = Dns.qtype(q);
+        if (Diag.hideEchStrict && (qtype == Dns.TYPE_HTTPS || qtype == Dns.TYPE_SVCB)) {
+            // ECH awareness: HTTPS/SVCB records carry the Encrypted ClientHello config. Without it
+            // apps send a normal ClientHello, so Ad-Strict can still check the real host name.
+            // (Not done in normal mode, where ECH keeps your browsing private from the network.)
+            Diag.echHintsRemoved.incrementAndGet();
+            return Dns.noData(q);
+        }
         byte[] r = Resolver.resolve(q);
         if (r == null) return null;
+        String bad = Blocklist.isUserAllowed(name) ? null : AnswerGuard.check(name, r);
+        if (bad != null) {
+            AnswerGuard.record(bad);
+            QueryLog.add("[strict] " + name + " ⚠ " + bad, true);
+            return Dns.servFail(q);
+        }
         String cloaked = cloakedTracker(name, r);
         long ttl = Math.max(30, Math.min(3600, Dns.minTtl(r)));
         if (cloaked != null) {

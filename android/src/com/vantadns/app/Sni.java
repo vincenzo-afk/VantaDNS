@@ -20,7 +20,17 @@ final class Sni {
     /** Hard cap on how much ClientHello we are willing to buffer. */
     static final int MAX_HELLO = 64 * 1024;
 
-    static String inspect(byte[] b, int len) {
+    static String inspect(byte[] b, int len) { return inspect(b, len, null); }
+
+    /** Extension type of Encrypted ClientHello (draft-ietf-tls-esni). */
+    static final int EXT_ECH = 0xfe0d;
+
+    /**
+     * Like {@link #inspect(byte[], int)}; if ech is non-null, ech[0] is set when the ClientHello
+     * offers Encrypted ClientHello. The returned name is then the OUTER (public) name only: the
+     * real destination is encrypted and cannot be checked.
+     */
+    static String inspect(byte[] b, int len, boolean[] ech) {
         try {
             if (len < 1) return NEED_MORE;
             if (b[0] != 0x16) return NOT_TLS;
@@ -44,7 +54,7 @@ final class Sni {
                     if (hs[0] != 0x01) return NO_SNI; // first handshake message must be ClientHello
                     int msgLen = ((hs[1] & 0xff) << 16) | ((hs[2] & 0xff) << 8) | (hs[3] & 0xff);
                     if (4 + msgLen > MAX_HELLO) return NO_SNI;
-                    if (hsLen >= 4 + msgLen) return serverName(hs, 4, 4 + msgLen);
+                    if (hsLen >= 4 + msgLen) return serverName(hs, 4, 4 + msgLen, ech);
                 }
             }
         } catch (RuntimeException e) {
@@ -56,7 +66,7 @@ final class Sni {
     static boolean isName(String r) { return r != null && !r.isEmpty() && r.charAt(0) != '\u0000'; }
 
     /** Parses a ClientHello body in hs[start, end). */
-    private static String serverName(byte[] hs, int start, int end) {
+    private static String serverName(byte[] hs, int start, int end, boolean[] ech) {
         int i = start;
         i += 2 + 32;                                   // legacy_version + random
         if (i + 1 > end) return NO_SNI;
@@ -69,11 +79,13 @@ final class Sni {
         int extEnd = i + 2 + u16(hs, i);
         i += 2;
         if (extEnd > end) return NO_SNI;
+        String found = null;
         while (i + 4 <= extEnd) {
             int type = u16(hs, i), extLen = u16(hs, i + 2);
             i += 4;
             if (i + extLen > extEnd) return NO_SNI;
-            if (type == 0) { // server_name: list length, then (type 0 = host_name, length, name)
+            if (type == EXT_ECH && ech != null) ech[0] = true;
+            if (type == 0 && found == null) { // server_name: list length, then (type 0 = host_name, length, name)
                 int j = i + 2;
                 if (j + 3 > i + extLen || hs[j] != 0) return NO_SNI;
                 int nameLen = u16(hs, j + 1);
@@ -88,11 +100,12 @@ final class Sni {
                 }
                 String name = sb.toString();
                 if (name.endsWith(".")) name = name.substring(0, name.length() - 1);
-                return name.isEmpty() ? NO_SNI : name.toLowerCase(Locale.ROOT);
+                if (name.isEmpty()) return NO_SNI;
+                found = name.toLowerCase(Locale.ROOT); // keep scanning: ECH may follow
             }
             i += extLen;
         }
-        return NO_SNI;
+        return found != null ? found : NO_SNI;
     }
 
     private static int u16(byte[] b, int i) { return ((b[i] & 0xff) << 8) | (b[i + 1] & 0xff); }

@@ -150,13 +150,17 @@ final class StrictProxy {
         byte[] first = new byte[0];
         if (port == 443 || port == 8443) {
             first = readClientHello(c, in);
-            String sni = Sni.inspect(first, first.length);
+            boolean[] ech = new boolean[1];
+            String sni = Sni.inspect(first, first.length, ech);
             if (Sni.isName(sni)) {
+                // With ECH only the outer (public) name is visible; it is what gets checked.
+                (ech[0] ? Diag.echOffered : Diag.sniVisible).incrementAndGet();
                 String why = BlockerService.isBypassHost(sni) ? "doh-provider" : Blocklist.why(sni);
                 if (why != null) { count("sni " + sni + " (" + why + ")", sni); return; }
                 L.d("sni allowed: " + sni);
             } else if (!Sni.NOT_TLS.equals(sni)) {
                 // TLS we could not read a host name from: fail closed in Ad-Strict.
+                Diag.noSniRefused.incrementAndGet();
                 count("tls without readable sni to " + ip, null);
                 return;
             }

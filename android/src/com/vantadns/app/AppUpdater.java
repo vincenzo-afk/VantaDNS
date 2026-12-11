@@ -103,6 +103,7 @@ final class AppUpdater {
      * Returns the newest valid ReleaseInfo newer than installed, or null if up to date / skipped.
      */
     static ReleaseInfo fetchLatest(Context ctx, boolean recordTimestamp) throws Exception {
+        Diag.contact("Updates: api.github.com");
         HttpURLConnection conn = (HttpURLConnection) new URL(RELEASES_URL).openConnection();
         conn.setConnectTimeout(TIMEOUT_MS);
         conn.setReadTimeout(TIMEOUT_MS);
@@ -199,7 +200,7 @@ final class AppUpdater {
     private static final String P_VER = "upd_pending_ver", P_APK = "upd_pending_apk",
             P_NAME = "upd_pending_name", P_SHA = "upd_pending_sha", P_NOTES = "upd_pending_notes";
     /** Network re-check on app open/resume at most this often (GitHub allows 60 req/h per IP). */
-    private static final long RESUME_CHECK_MS = 15L * 60 * 1000;
+    private static final long RESUME_CHECK_MS = 60L * 60 * 1000; // fewer third-party contacts
     private static AlertDialog requiredDialog;
     private static Activity requiredOwner;
 

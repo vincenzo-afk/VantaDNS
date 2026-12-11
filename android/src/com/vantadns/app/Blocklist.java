@@ -108,6 +108,7 @@ final class Blocklist {
     /** Streams a domain list into a gzip file in app storage; keeps the old file on failure. */
     private static void download(Context ctx, String url, String file, int minLines) throws Exception {
         if (!url.startsWith("https://")) throw new Exception("refused non-HTTPS list URL");
+        Diag.contact("Blocklists: cdn.jsdelivr.net");
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
         c.setConnectTimeout(10000);
         c.setReadTimeout(30000);
@@ -286,12 +287,15 @@ final class Blocklist {
     /** Why a domain is blocked ("mobile-ads", "user rule", "blocklist"), or null if it's allowed. */
     static String why(String domain) {
         Set<String> ua = userAllow, ub = userBlock;
-        String blocked = null;
+        // First-party collection subdomains (smetrics.brand.com): a candidate that any allow rule
+        // further down the suffix walk can still override.
+        String blocked = Trackers.firstPartyLabel(domain) ? Trackers.FIRST_PARTY : null;
         for (int i = 0; i >= 0; i = next(domain, i)) {
             String suffix = i == 0 ? domain : domain.substring(i);
             if (ua.contains(suffix)) { L.d("allowed by user rule (" + suffix + "): " + domain); return null; }
             if (blocked == null && MOBILE_ADS_SET.contains(suffix)) blocked = "mobile-ads";
             if (blocked == null && ub.contains(suffix)) blocked = "user rule";
+            if (blocked == null) blocked = Trackers.packReason(suffix); // fingerprinting/telemetry/cloaked packs
             long h = hash(domain, i);
             if (Arrays.binarySearch(allowed, h) >= 0) return null;
             if (blocked == null && Arrays.binarySearch(hashes, h) >= 0) blocked = "blocklist";

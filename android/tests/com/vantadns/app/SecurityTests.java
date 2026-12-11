@@ -27,6 +27,9 @@ public final class SecurityTests {
         updater();
         contentNotBlocked();
         parallelLookups();
+        trackerPacks();
+        answerGuard();
+        ech();
         fuzz();
         System.out.println("ALL SECURITY TESTS PASSED (" + passed + " checks)");
     }
@@ -337,6 +340,97 @@ public final class SecurityTests {
         release.countDown();
         p.shutdownNow();
         check(all, "40 slow lookups run concurrently (not 4 at a time)");
+    }
+
+    /** Fingerprinting / telemetry / cloaked-tracker packs, first-party labels, classification. */
+    private static void trackerPacks() {
+        Trackers.fingerprinting = true; Trackers.telemetry = true; Trackers.firstParty = true;
+        check(Trackers.FINGERPRINTING.equals(Blocklist.why("api.fpjs.io")), "FingerprintJS blocked as fingerprinting");
+        check(Trackers.SESSION_REPLAY.equals(Blocklist.why("script.hotjar.com")), "Hotjar blocked as session replay");
+        check(Trackers.TELEMETRY.equals(Blocklist.why("api2.amplitude.com")), "Amplitude blocked as telemetry");
+        check(Trackers.TELEMETRY.equals(Blocklist.why("tracking.miui.com")), "Xiaomi telemetry blocked");
+        check(Trackers.CLOAKED.equals(Blocklist.why("brand.sc.omtrdc.net")), "Adobe CNAME target blocked");
+        check(Trackers.FIRST_PARTY.equals(Blocklist.why("smetrics.examplebank.com")), "first-party collection subdomain");
+        check(Blocklist.why("metrics.example.com") == null, "ambiguous 'metrics.' label not blocked on its own");
+        check(Blocklist.why("smetrics.com") == null, "first-party label needs a real parent domain");
+        Trackers.fingerprinting = false;
+        check(Blocklist.why("api.fpjs.io") == null, "fingerprinting pack can be switched off");
+        Trackers.fingerprinting = true;
+        Trackers.telemetry = false;
+        check(Blocklist.why("api2.amplitude.com") == null, "telemetry pack can be switched off");
+        Trackers.telemetry = true;
+        // Relationship intelligence / classification
+        check("Fingerprinting · FingerprintJS".equals(Trackers.describe("api.fpjs.io", Trackers.FINGERPRINTING)),
+                "fingerprinting classified with owner");
+        check("Cloaked tracker · Adobe".equals(Trackers.describe("x.sc.omtrdc.net", Trackers.CLOAKED)),
+                "cloaked tracker classified with owner");
+        check("Adobe".equals(Stats.companyOf("x.2o7.net")), "insights attribute pack domains to their company");
+        // Packs must be well-formed and never hit content or core domains.
+        String[] never = {"graph.instagram.com", "graph.facebook.com", "i.ytimg.com", "yt3.ggpht.com",
+                "www.youtube.com", "google.com", "apple.com", "github.com", "www.instagram.com", "scontent.cdninstagram.com"};
+        for (String s : Trackers.allSuffixes()) check(Blocklist.validDomain(s), "pack entry is a valid domain: " + s);
+        for (String d : never) check(Blocklist.why(d) == null, "packs never block " + d);
+        for (String d : Blocklist.CANARY) check(Trackers.info(d) == null, "pack does not contain core domain " + d);
+    }
+
+    private static byte[] aReply(String name, int type, byte[] addr) {
+        byte[] q = query(5, name, type, null, 0);
+        return response(q, 1, 0, rr(type, 60, addr));
+    }
+
+    /** Malicious answer detection: DNS rebinding and abnormal CNAME chains. */
+    private static void answerGuard() {
+        AnswerGuard.enabled = true;
+        check(AnswerGuard.REBINDING.equals(AnswerGuard.check("evil.example.com", aReply("evil.example.com", 1, new byte[]{(byte) 192, (byte) 168, 1, 1}))),
+                "public name -> 192.168.1.1 refused (rebinding)");
+        check(AnswerGuard.REBINDING.equals(AnswerGuard.check("evil.example.com", aReply("evil.example.com", 1, new byte[]{127, 0, 0, 1}))),
+                "public name -> 127.0.0.1 refused");
+        check(AnswerGuard.REBINDING.equals(AnswerGuard.check("evil.example.com", aReply("evil.example.com", 1, new byte[]{10, 1, 2, 3}))),
+                "public name -> 10.x refused");
+        byte[] v6 = new byte[16]; v6[0] = (byte) 0xfd; v6[15] = 1;
+        check(AnswerGuard.REBINDING.equals(AnswerGuard.check("evil.example.com", aReply("evil.example.com", 28, v6))),
+                "public name -> fd00:: (unique local) refused");
+        byte[] mapped = new byte[16]; mapped[10] = (byte) 0xff; mapped[11] = (byte) 0xff; mapped[12] = (byte) 192; mapped[13] = (byte) 168; mapped[15] = 1;
+        check(AnswerGuard.REBINDING.equals(AnswerGuard.check("evil.example.com", aReply("evil.example.com", 28, mapped))),
+                "IPv4-mapped private address refused");
+        check(AnswerGuard.check("example.com", aReply("example.com", 1, new byte[]{93, (byte) 184, (byte) 216, 34})) == null,
+                "public address accepted");
+        check(AnswerGuard.check("blocked.example.com", aReply("blocked.example.com", 1, new byte[4])) == null,
+                "0.0.0.0 from a filtering resolver is not an attack");
+        check(AnswerGuard.check("printer.local", aReply("printer.local", 1, new byte[]{(byte) 192, (byte) 168, 1, 9})) == null,
+                ".local names may use LAN addresses");
+        check(AnswerGuard.check("10-0-0-1.nip.io", aReply("10-0-0-1.nip.io", 1, new byte[]{10, 0, 0, 1})) == null,
+                "nip.io helper names allowed");
+        check(AnswerGuard.check("x.home.arpa", aReply("x.home.arpa", 1, new byte[]{(byte) 192, (byte) 168, 0, 2})) == null,
+                "home.arpa allowed");
+        AnswerGuard.enabled = false;
+        check(AnswerGuard.check("evil.example.com", aReply("evil.example.com", 1, new byte[]{(byte) 192, (byte) 168, 1, 1})) == null,
+                "guard can be switched off");
+        AnswerGuard.enabled = true;
+    }
+
+    /** Encrypted ClientHello detection in the TLS parser. */
+    private static void ech() {
+        byte[] plain = records(clientHello("www.example.com"));
+        boolean[] e = new boolean[1];
+        check("www.example.com".equals(Sni.inspect(plain, plain.length, e)) && !e[0], "no ECH in a normal ClientHello");
+        // Same hello with an ECH extension (type 0xfe0d) appended after server_name.
+        byte[] hs = clientHello("public.example-ech.com");
+        int extLenPos = 4 + 2 + 32 + 1 + 2 + 2 + 1 + 1;
+        int extLen = ((hs[extLenPos] & 0xff) << 8) | (hs[extLenPos + 1] & 0xff);
+        byte[] echExt = {(byte) 0xfe, 0x0d, 0, 4, 0, 1, 2, 3};
+        byte[] hs2 = Arrays.copyOf(hs, hs.length + echExt.length);
+        System.arraycopy(echExt, 0, hs2, hs.length, echExt.length);
+        int newExt = extLen + echExt.length, body = hs2.length - 4;
+        hs2[extLenPos] = (byte) (newExt >> 8); hs2[extLenPos + 1] = (byte) newExt;
+        hs2[1] = (byte) (body >> 16); hs2[2] = (byte) (body >> 8); hs2[3] = (byte) body;
+        byte[] withEch = records(hs2);
+        boolean[] e2 = new boolean[1];
+        check("public.example-ech.com".equals(Sni.inspect(withEch, withEch.length, e2)) && e2[0],
+                "ECH detected; outer public name returned for checking");
+        check(Dns.qtype(query(1, "example.com", Dns.TYPE_HTTPS, null, 0)) == 65, "HTTPS record type read");
+        byte[] nd = Dns.noData(query(1, "example.com", Dns.TYPE_HTTPS, null, 0));
+        check((nd[3] & 0x0f) == 0 && Dns.addresses(nd).isEmpty(), "ECH hint withheld with an empty NOERROR answer");
     }
 
     /** Malformed-input fuzzing: parsers must never throw, hang, or return garbage types. */

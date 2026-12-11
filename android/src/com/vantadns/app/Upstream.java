@@ -26,6 +26,15 @@ abstract class Upstream {
 
     abstract byte[] query(byte[] q) throws Exception;
 
+    /** CN from an X.500 subject such as "CN=one.one.one.one,O=Cloudflare\, Inc.". */
+    static String cnOf(String subject) {
+        for (String part : subject.split(",")) {
+            String p = part.trim();
+            if (p.startsWith("CN=")) return p.substring(3);
+        }
+        return subject;
+    }
+
     /** RFC 8484 DoH. HttpsURLConnection keeps the TLS connection alive between queries. */
     static final class Doh extends Upstream {
         private final URL url;
@@ -44,6 +53,17 @@ abstract class Upstream {
             c.setFixedLengthStreamingMode(q.length);
             try (OutputStream o = c.getOutputStream()) { o.write(q); }
             if (c.getResponseCode() != 200) throw new Exception("HTTP " + c.getResponseCode());
+            Diag.contact("DNS: " + name);
+            if (c instanceof javax.net.ssl.HttpsURLConnection) {
+                javax.net.ssl.HttpsURLConnection h = (javax.net.ssl.HttpsURLConnection) c;
+                String subject = null;
+                try {
+                    java.security.cert.Certificate[] cs = h.getServerCertificates();
+                    if (cs.length > 0 && cs[0] instanceof java.security.cert.X509Certificate)
+                        subject = ((java.security.cert.X509Certificate) cs[0]).getSubjectX500Principal().getName();
+                } catch (Exception ignored) { }
+                Diag.tls(name, null, h.getCipherSuite(), subject != null ? cnOf(subject) : url.getHost());
+            }
             try (InputStream in = c.getInputStream()) {
                 ByteArrayOutputStream b = new ByteArrayOutputStream(512);
                 byte[] buf = new byte[1024];
@@ -88,6 +108,7 @@ abstract class Upstream {
         }
 
         private SSLSocket open() throws Exception {
+            Diag.contact("DNS: " + name);
             Socket raw = new Socket();
             raw.connect(new InetSocketAddress(InetAddress.getByName(ip), 853), 3000);
             SSLSocket s = (SSLSocket) ((SSLSocketFactory) SSLSocketFactory.getDefault())
@@ -98,6 +119,7 @@ abstract class Upstream {
                 s.close();
                 throw new Exception("certificate mismatch for " + host);
             }
+            Diag.tls(name, s.getSession().getProtocol(), s.getSession().getCipherSuite(), host);
             return s;
         }
 

@@ -67,7 +67,8 @@ final class Stats {
             int dot = domain.indexOf('.', i);
             i = dot < 0 ? -1 : dot + 1;
         }
-        return null;
+        String[] t = Trackers.info(domain); // fingerprinting/telemetry/cloaked-tracker owners
+        return t != null ? t[1] : null;
     }
 
     static void recordBlocked(String domain) {

@@ -49,7 +49,7 @@ public class MainActivity extends Activity {
     private int currentTab;
     private Button updateBtn, speedBtn, logFilter;
     private LinearLayout logBox, companyBox;
-    private TextView insightText, decoyText, alertsText, ecoText, smartText;
+    private TextView insightText, decoyText, alertsText, ecoText, smartText, diagText;
     private long logVersion = -1;
     private boolean blockedOnly;
     private final Handler ui = new Handler();
@@ -70,6 +70,12 @@ public class MainActivity extends Activity {
         TunnelDetector.enabled = bool(sp, "tunnel", true);
         TunnelDetector.block = bool(sp, "tunnelBlock", false);
         Power.setForcedEco(bool(sp, "eco", false));
+        Trackers.fingerprinting = bool(sp, "fp_block", true);
+        Trackers.telemetry = bool(sp, "tele_block", true);
+        Trackers.firstParty = bool(sp, "fpt_block", true);
+        AnswerGuard.enabled = bool(sp, "rebind", true);
+        Diag.hideEchStrict = bool(sp, "ech_strip", true);
+        Resolver.singleUpstream = bool(sp, "single_dns", false);
     }
 
     /** Reads a boolean, tolerating a value of the wrong type left by an older/corrupt restore. */
@@ -123,6 +129,8 @@ public class MainActivity extends Activity {
         shieldPage.addView(label("Shield & Battery", 22, TEXT, true));
         shieldPage.addView(strictCard());
         shieldPage.addView(shieldCard());
+        shieldPage.addView(advancedCard());
+        shieldPage.addView(diagCard());
         shieldPage.addView(batteryCard());
 
         LinearLayout listsPage = pageContainer();
@@ -362,6 +370,44 @@ public class MainActivity extends Activity {
         alertsText = label("", 12, MUTED, false);
         alertsText.setPadding(0, px(6), 0, 0);
         c.addView(alertsText);
+        return c;
+    }
+
+    private Runnable clearAndRestart() { return () -> { Resolver.clearCache(); restartTunnel(); }; }
+
+    private View advancedCard() {
+        LinearLayout c = card("Advanced protection", "Extra layers on top of the blocklists.");
+        c.addView(switchRow("Block fingerprinting & session replay", "fp_block", true,
+                "Device-fingerprinting services (FingerprintJS...) and screen recorders that replay what "
+                        + "you tap and type (Hotjar, FullStory, Clarity...). Bank/login fraud checks are left "
+                        + "alone so sign-ins keep working.", clearAndRestart()));
+        c.addView(switchRow("Block telemetry", "tele_block", true,
+                "Usage, analytics and crash-reporting SDKs inside apps (Amplitude, Mixpanel, Bugsnag, "
+                        + "Crashlytics...) and phone-maker telemetry (Xiaomi, OPPO, Huawei...).", clearAndRestart()));
+        c.addView(switchRow("Detect first-party trackers", "fpt_block", true,
+                "Catches trackers disguised as part of the site itself: collection subdomains like "
+                        + "smetrics.brand.com and known trackers hiding behind a site's own name (CNAME).",
+                clearAndRestart()));
+        c.addView(switchRow("Block malicious DNS answers", "rebind", true,
+                "Refuses answers that point a public website at devices on your own network (DNS "
+                        + "rebinding) and abnormal answer chains. Local names like .local still work.",
+                clearAndRestart()));
+        c.addView(switchRow("Hide ECH hints in Ad-Strict", "ech_strip", true,
+                "Encrypted ClientHello hides which site an app connects to. In Ad-Strict apps only, "
+                        + "VantaDNS withholds ECH hints so the real site name can still be checked. "
+                        + "Normal mode keeps ECH for your privacy.", clearAndRestart()));
+        c.addView(switchRow("Use one DNS provider only", "single_dns", false,
+                "Fewer third parties: only the main provider of your resolver choice ever sees your "
+                        + "lookups, with no backup provider. If it is down, lookups fail instead.",
+                clearAndRestart()));
+        return c;
+    }
+
+    private View diagCard() {
+        LinearLayout c = card("Privacy diagnostics", "What VantaDNS itself does on the network, this session.");
+        diagText = label("", 12, DIM, false);
+        diagText.setTypeface(Typeface.MONOSPACE);
+        c.addView(diagText);
         return c;
     }
 
@@ -918,13 +964,17 @@ public class MainActivity extends Activity {
         int shown = 0;
         for (QueryLog.Entry e : QueryLog.snapshot()) {
             if (blockedOnly && !e.blocked) continue;
-            TextView t = label((e.blocked ? "✕   " : "✓   ") + e.name, 13,
-                    e.blocked ? TEXT : MUTED, false);
-            t.setSingleLine(true);
-            t.setPadding(px(2), px(7), px(2), px(7));
             // Entries read "name", "name -> target" (cloaked) or "[strict] sni name (why)".
             String[] parts = e.name.split(" ");
             String domain = parts[0].equals("[strict]") && parts.length > 2 && parts[1].equals("sni") ? parts[2] : parts[0];
+            // Classify what was blocked: category and the company behind it (cloaked: the target).
+            String tracked = parts.length > 2 && parts[1].equals("→") ? parts[2] : domain;
+            String kind = e.blocked && !e.name.contains("⚠") && Blocklist.validDomain(tracked)
+                    ? "   · " + Trackers.describe(tracked, Blocklist.why(tracked)) : "";
+            TextView t = label((e.blocked ? "✕   " : "✓   ") + e.name + kind, 13,
+                    e.blocked ? TEXT : MUTED, false);
+            t.setSingleLine(true);
+            t.setPadding(px(2), px(7), px(2), px(7));
             t.setOnClickListener(v -> toast(Blocklist.toggleRule(this, domain, e.blocked)));
             logBox.addView(t);
             shown++;
@@ -1030,6 +1080,7 @@ public class MainActivity extends Activity {
         String why = Power.reason();
         ecoText.setText(BlockerService.thermalPaused ? "Paused: phone is very hot. Resumes when cool."
                 : why != null ? "Eco mode active (" + why + ")." : "Normal mode.");
+        if (diagText != null) diagText.setText(Diag.report());
         if (smartText != null) {
             int smartN = BlockerService.smartCount;
             smartText.setText(!bool(prefs(), "smart", true) ? "Off: VantaDNS handles every app's lookups."

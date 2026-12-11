@@ -24,6 +24,8 @@ final class Resolver {
 
     static volatile int profile;
     static volatile boolean bypassGuard = true, prefetch = false, uncloak = true;
+    /** Third-party reduction: only the profile's primary provider ever sees lookups (no fallback). */
+    static volatile boolean singleUpstream;
     static volatile String lastUpstream = "-";
     static final AtomicLong cacheHits = new AtomicLong(), latencySum = new AtomicLong(), resolved = new AtomicLong();
 
@@ -195,7 +197,9 @@ final class Resolver {
      * radio time and battery while keeping latency close to a full race.
      */
     private static byte[] race(Upstream[] ups, byte[] q) {
-        Upstream[] order = fastest(ups);
+        // One provider only: always the primary one (not "the fastest", which would rotate
+        // lookups across providers over time). If it fails, resolution fails (fail closed).
+        Upstream[] order = singleUpstream ? new Upstream[]{ups[0]} : fastest(ups);
         // Privacy: one provider per query. The next upstream is only asked if the first one fails
         // or has not answered within 2 s, never in parallel by default.
         long hedgeMs = 2000;

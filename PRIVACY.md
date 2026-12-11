@@ -17,6 +17,7 @@ VantaDNS is an on-device ad, tracker, and threat blocker. **We log nothing, run 
 - **Ad-Strict mode:** When you explicitly enable Ad-Strict for selected apps, those apps' traffic is filtered locally on your phone (DNS, IP map, and TLS SNI). No traffic is sent to any VantaDNS server.
 - **In-memory data:** The Live Activity list (last 60 lookups), the DNS answer cache, Ad-Strict's IP map and leak alerts exist only in RAM and are wiped when protection stops. Nothing of this is written to disk.
 - **Aggregate counters:** Weekly and monthly block counts and tracker company totals are stored locally on your device. No websites, timestamps, or browsing histories are saved.
+- **Privacy diagnostics:** TLS details of VantaDNS's encrypted DNS connections, counts of third parties VantaDNS contacted and Ad-Strict TLS statistics are kept in memory only for the current session and wiped when protection stops.
 - **No logs:** Release builds never write domain names, client addresses, or DNS packets to logs or files.
 
 ## 3. Data Sent to Third Parties

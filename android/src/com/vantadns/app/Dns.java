@@ -262,6 +262,21 @@ final class Dns {
     /** FORMERR reply for queries we refuse to parse or forward. */
     static byte[] formErr(byte[] q) { return emptyReply(q, 1); }
 
+    /** SERVFAIL reply: used when an upstream answer is refused as malicious. */
+    static byte[] servFail(byte[] q) { return emptyReply(q, 2); }
+
+    /** Empty NOERROR (NODATA) reply: the name exists but has no records of this type. */
+    static byte[] noData(byte[] q) { return emptyReply(q, 0); }
+
+    /** QTYPE of the single question, or -1. */
+    static int qtype(byte[] q) {
+        int end = questionEnd(q);
+        return end < 0 ? -1 : u16(q, end - 4);
+    }
+
+    /** DNS HTTPS/SVCB resource record types (RFC 9460): carry ECH configs and HTTP/3 hints. */
+    static final int TYPE_SVCB = 64, TYPE_HTTPS = 65;
+
     /** Answers A with 0.0.0.0, AAAA with ::, anything else with an empty NOERROR response. */
     static byte[] blockedReply(byte[] q) {
         int end = questionEnd(q);
