@@ -107,6 +107,12 @@ final class SmartApps {
         SharedPreferences sp = ctx.getSharedPreferences("vanta", 0);
         Set<String> set = safeSet(sp, KEY), removed = safeSet(sp, REMOVED);
         Set<String> auto = detect(ctx);
+        if (sp.getBoolean(AUTO_DONE, false) && !sp.contains(REMOVED)) {
+            // One-time migration from <= 3.6 (no removal tracking): ad-heavy apps missing from
+            // the saved set were removed by the user, so remember them instead of re-adding.
+            for (String p : auto) if (!set.contains(p)) removed.add(p);
+            sp.edit().putStringSet(REMOVED, removed).apply();
+        }
         auto.removeAll(removed);
         boolean changed = set.addAll(auto) || !sp.getBoolean(AUTO_DONE, false);
         if (changed) sp.edit().putStringSet(KEY, set).putBoolean(AUTO_DONE, true).apply();
