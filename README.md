@@ -14,7 +14,7 @@
 [![Android App](https://img.shields.io/badge/Android%20App-v2.2-111214.svg)](https://github.com/vincenzo-afk/VantaDNS/releases)
 [![Platform](https://img.shields.io/badge/platform-Android%208%2B-lightgrey.svg)](https://github.com/vincenzo-afk/VantaDNS)
 
-[**Repository**](https://github.com/vincenzo-afk/VantaDNS) • [**Documentation**](docs/) • [**Report Bug**](https://github.com/vincenzo-afk/VantaDNS/issues) • [**Request Feature**](https://github.com/vincenzo-afk/VantaDNS/issues)
+[**Website**](https://vantadns.vercel.app/) • [**Repository**](https://github.com/vincenzo-afk/VantaDNS) • [**Documentation**](docs/) • [**Report Bug**](https://github.com/vincenzo-afk/VantaDNS/issues) • [**Request Feature**](https://github.com/vincenzo-afk/VantaDNS/issues)
 
 </div>
 
@@ -106,7 +106,7 @@ graph TD
 
 ### <a name="installation-android"></a>Install APK
 
-1. Download the latest `VantaDNS-<version>.apk` from [GitHub Releases](https://github.com/vincenzo-afk/VantaDNS/releases) (look for `app-v*` releases).
+1. Open **[vantadns.vercel.app](https://vantadns.vercel.app/)** on your Android phone and tap **Download for Android** (or get `VantaDNS-<version>.apk` from [GitHub Releases](https://github.com/vincenzo-afk/VantaDNS/releases)).
 2. Install the APK and open **VantaDNS**.
 3. Tap the power button and grant the Android VPN permission.
 4. *(Recommended)* Enable **Always-on VPN** in `Settings > Network > VPN > VantaDNS`.
