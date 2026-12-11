@@ -18,6 +18,7 @@ import java.io.FileOutputStream;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.util.HashSet;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.SynchronousQueue;
 import java.util.concurrent.ThreadPoolExecutor;
@@ -66,6 +67,20 @@ public class BlockerService extends VpnService implements Runnable, Power.Listen
     private static final long FLUSH_MS = 5 * 60_000;
 
     static volatile boolean running, thermalPaused;
+    /** Apps covered by Smart battery mode in the current tunnel (0 = all apps are covered). */
+    static volatile int smartCount;
+
+    /** Smart mode: a newly installed ad-heavy app is added and the tunnel picks it up. */
+    private final android.content.BroadcastReceiver packageAdded = new android.content.BroadcastReceiver() {
+        @Override public void onReceive(android.content.Context c, Intent i) {
+            if (i.getBooleanExtra(Intent.EXTRA_REPLACING, false) || i.getData() == null) return;
+            String pkg = i.getData().getSchemeSpecificPart();
+            if (SmartApps.enabled(c) && SmartApps.onInstalled(c, pkg)) {
+                restartRequested = true;
+                wake();
+            }
+        }
+    };
     static final AtomicLong blocked = new AtomicLong(), total = new AtomicLong();
 
     private volatile ParcelFileDescriptor tun;
@@ -178,10 +193,23 @@ public class BlockerService extends VpnService implements Runnable, Power.Listen
                 .addDnsServer(DNS4)
                 .addRoute(DNS4, 32)
                 .setBlocking(false);
-        // Our own encrypted upstream traffic must not loop back into the tunnel.
-        b.addDisallowedApplication(getPackageName());
-        for (String pkg : getSharedPreferences("vanta", 0).getStringSet("bypassApps", new HashSet<>())) {
-            try { b.addDisallowedApplication(pkg); } catch (Exception ignored) { }
+        Set<String> bypass = getSharedPreferences("vanta", 0).getStringSet("bypassApps", new HashSet<>());
+        smartCount = 0;
+        if (SmartApps.enabled(this)) {
+            // Smart battery mode: only ad-heavy apps use the VPN; every other app's DNS goes
+            // straight to the network, so VantaDNS sleeps while they are in use.
+            for (String pkg : SmartApps.chosen(this)) {
+                if (bypass.contains(pkg) || pkg.equals(getPackageName())) continue;
+                try { b.addAllowedApplication(pkg); smartCount++; } catch (Exception ignored) { }
+            }
+            if (smartCount == 0) L.i("smart mode: no ad-heavy apps found, covering all apps");
+        }
+        if (smartCount == 0) {
+            // Our own encrypted upstream traffic must not loop back into the tunnel.
+            b.addDisallowedApplication(getPackageName());
+            for (String pkg : bypass) {
+                try { b.addDisallowedApplication(pkg); } catch (Exception ignored) { }
+            }
         }
         if (getSharedPreferences("vanta", 0).getBoolean("capture", true)) {
             for (String ip : HARDCODED_DNS) b.addRoute(ip, 32);
@@ -208,6 +236,11 @@ public class BlockerService extends VpnService implements Runnable, Power.Listen
             // upstream answer froze every lookup on the phone): overflow is dropped and the app's
             // resolver simply retries.
             pool = Resolver.newBounded(48, 512);
+            android.content.IntentFilter pf = new android.content.IntentFilter(Intent.ACTION_PACKAGE_ADDED);
+            pf.addDataScheme("package");
+            // System broadcast only; NOT_EXPORTED so no other app can spoof it.
+            if (Build.VERSION.SDK_INT >= 33) registerReceiver(packageAdded, pf, RECEIVER_NOT_EXPORTED);
+            else registerReceiver(packageAdded, pf);
             FileDescriptor[] pipe = Os.pipe();
             wakeRead = pipe[0];
             wakeWrite = pipe[1];
@@ -266,6 +299,7 @@ public class BlockerService extends VpnService implements Runnable, Power.Listen
             closeTun();
             closeQuietly(wakeRead);
             closeQuietly(wakeWrite);
+            try { unregisterReceiver(packageAdded); } catch (Exception ignored) { }
             clearMemory();
             Stats.flush(this);
             VantaWidget.refresh(this);

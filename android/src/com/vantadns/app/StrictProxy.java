@@ -309,7 +309,7 @@ final class StrictProxy {
     }
 
     private static void pipe(Socket from, Socket to) {
-        byte[] b = new byte[16 * 1024];
+        byte[] b = new byte[64 * 1024]; // big chunks: ~4x fewer syscalls per MB (less CPU/heat)
         try {
             InputStream in = from.getInputStream();
             OutputStream out = to.getOutputStream();

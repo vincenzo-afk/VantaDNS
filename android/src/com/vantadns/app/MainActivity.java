@@ -49,7 +49,7 @@ public class MainActivity extends Activity {
     private int currentTab;
     private Button updateBtn, speedBtn, logFilter;
     private LinearLayout logBox, companyBox;
-    private TextView insightText, decoyText, alertsText, ecoText;
+    private TextView insightText, decoyText, alertsText, ecoText, smartText;
     private long logVersion = -1;
     private boolean blockedOnly;
     private final Handler ui = new Handler();
@@ -367,6 +367,16 @@ public class MainActivity extends Activity {
 
     private View batteryCard() {
         LinearLayout c = card("Battery & heat", null);
+        c.addView(switchRow("Smart battery mode", "smart", true,
+                "VantaDNS works only inside ad-heavy apps (games, social, video, music, news, browsers) "
+                        + "and rests the rest of the time: other apps never wake it, so it uses almost no "
+                        + "battery and doesn't heat the phone. New ad-heavy apps are added automatically.",
+                this::restartTunnel));
+        Button smartPick = actionButton("Choose protected apps...");
+        smartPick.setOnClickListener(v -> pickApps("Apps VantaDNS protects", SmartApps.KEY));
+        c.addView(smartPick);
+        smartText = label("", 12, MUTED, false);
+        c.addView(smartText);
         c.addView(switchRow("Always use eco mode", "eco", false,
                 "Eco turns off decoys, prefetch and parallel requests. It switches on by itself with "
                         + "battery saver, low battery or a hot phone. If the phone gets critically hot, "
@@ -842,6 +852,7 @@ public class MainActivity extends Activity {
         Toast loading = Toast.makeText(this, "Loading apps...", Toast.LENGTH_SHORT);
         loading.show();
         background(() -> {
+            if (SmartApps.KEY.equals(prefKey)) SmartApps.chosen(this); // fill the automatic picks first
             PackageManager pm = getPackageManager();
             TreeMap<String, String> byLabel = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
             try {
@@ -973,7 +984,7 @@ public class MainActivity extends Activity {
         powerLabel.setTextColor(on ? GREEN : TEXT);
         String eco = Power.reason();
         status.setText(BlockerService.thermalPaused ? "Paused while the phone cools down"
-                : on ? "Ads, trackers & threats blocked in every app" + (eco != null ? "  \u2022  eco (" + eco + ")" : "")
+                : on ? (BlockerService.smartCount > 0 ? "Ads & trackers blocked in " + BlockerService.smartCount + " ad-heavy apps" : "Ads, trackers & threats blocked in every app") + (eco != null ? "  \u2022  eco (" + eco + ")" : "")
                 : "Tap the button to start");
 
         long t = BlockerService.total.get(), bl = BlockerService.blocked.get();
@@ -1019,6 +1030,13 @@ public class MainActivity extends Activity {
         String why = Power.reason();
         ecoText.setText(BlockerService.thermalPaused ? "Paused: phone is very hot. Resumes when cool."
                 : why != null ? "Eco mode active (" + why + ")." : "Normal mode.");
+        if (smartText != null) {
+            int smartN = BlockerService.smartCount;
+            smartText.setText(!bool(prefs(), "smart", true) ? "Off: VantaDNS handles every app's lookups."
+                    : !BlockerService.running ? "Turn protection on to start."
+                    : smartN > 0 ? "Protecting " + smartN + " ad-heavy app(s). Resting while you use anything else."
+                    : "No ad-heavy apps found yet, so all apps are protected.");
+        }
     }
 
     private long insightVersion = -1;

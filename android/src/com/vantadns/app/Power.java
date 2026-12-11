@@ -66,7 +66,9 @@ final class Power {
         IntentFilter f = new IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED);
         f.addAction(Intent.ACTION_BATTERY_LOW);
         f.addAction(Intent.ACTION_BATTERY_OKAY);
-        ctx.registerReceiver(receiver, f);
+        // System broadcasts only; NOT_EXPORTED so no other app can spoof a power state.
+        if (Build.VERSION.SDK_INT >= 33) ctx.registerReceiver(receiver, f, Context.RECEIVER_NOT_EXPORTED);
+        else ctx.registerReceiver(receiver, f);
     }
 
     static synchronized void stop(Context ctx) {

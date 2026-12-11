@@ -13,6 +13,7 @@ VantaDNS is an on-device ad, tracker, and threat blocker. **We log nothing, run 
 ## 2. How the Local VPN Works
 
 - **Normal mode:** VantaDNS uses Android's `VpnService` to route DNS lookups through a local on-device filter. Normal app traffic does not enter the VPN tunnel. Apps that use their own encrypted DNS or an unlisted resolver can bypass this filter (see SECURITY.md).
+- **Smart battery mode (default):** Only ad-heavy apps (games, social, video, music, photo, news, browsers and apps you add) use the local VPN; other apps' lookups go directly to the network and VantaDNS never sees them. VantaDNS reads the category of installed apps on your phone to choose them; this list never leaves the device.
 - **Ad-Strict mode:** When you explicitly enable Ad-Strict for selected apps, those apps' traffic is filtered locally on your phone (DNS, IP map, and TLS SNI). No traffic is sent to any VantaDNS server.
 - **In-memory data:** The Live Activity list (last 60 lookups), the DNS answer cache, Ad-Strict's IP map and leak alerts exist only in RAM and are wiped when protection stops. Nothing of this is written to disk.
 - **Aggregate counters:** Weekly and monthly block counts and tracker company totals are stored locally on your device. No websites, timestamps, or browsing histories are saved.

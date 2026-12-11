@@ -21,7 +21,7 @@ final class BackupValidator {
 
     static final Set<String> BOOL_KEYS = new HashSet<>(Arrays.asList(
             "capture", "decoys", "digest", "eco", "guard", "list_auto", "prefetch", "strict",
-            "tunnel", "tunnelBlock", "uncloak", "vpn_disclosed", "eco_asked"));
+            "tunnel", "tunnelBlock", "uncloak", "vpn_disclosed", "eco_asked", "smart", "smartAutoDone"));
     private static final Pattern PKG = Pattern.compile("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+");
 
     private BackupValidator() { }
@@ -45,7 +45,7 @@ final class BackupValidator {
                 int n = (Integer) v, max = k.equals("profile") ? profiles - 1 : 4;
                 if (n < 0 || n > max) throw new IllegalArgumentException(k + " out of range");
                 out.put(k, n);
-            } else if (k.equals("allow") || k.equals("block") || k.equals("bypassApps") || k.equals("strictApps")) {
+            } else if (k.equals("allow") || k.equals("block") || k.equals("bypassApps") || k.equals("strictApps") || k.equals("smartApps")) {
                 if (!(v instanceof List)) throw new IllegalArgumentException("invalid value for " + k);
                 List<?> a = (List<?>) v;
                 if (a.size() > MAX_ENTRIES) throw new IllegalArgumentException(k + " has too many entries");
