@@ -8,8 +8,10 @@
 <meta name="theme-color" content="#07070b">
 <meta property="og:title" content="VantaDNS — Ads & trackers stop at your phone">
 <meta property="og:description" content="Free, open-source Android ad & tracker blocker. No root. No account. No servers.">
-<meta property="og:image" content="assets/logo.png">
-<link rel="icon" href="assets/logo.png">
+<meta property="og:image" content="https://vincenzo-afk.github.io/VantaDNS/assets/logo.png">
+<meta property="og:url" content="https://vincenzo-afk.github.io/VantaDNS/">
+<meta name="twitter:card" content="summary">
+<link rel="icon" href="assets/icon-64.png">
 <style>
 :root{
   --bg:#07070b; --bg2:#0d0d14; --card:#111119; --card2:#16161f; --line:rgba(255,255,255,.08); --line2:rgba(255,255,255,.14);
@@ -239,6 +241,8 @@ footer a{text-decoration:none;color:var(--dim)}footer a:hover{color:var(--text)}
 .reveal.in{opacity:1;transform:none}
 .d1{transition-delay:.08s}.d2{transition-delay:.16s}.d3{transition-delay:.24s}
 
+/* phones: no constantly animated full-screen blur (keeps the GPU idle, saves battery) */
+@media (max-width:760px),(pointer:coarse){.bg .blob{animation:none;filter:blur(70px)}.spot{display:none}}
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation:none!important;transition:none!important}
   .reveal{opacity:1;transform:none}
@@ -252,7 +256,7 @@ footer a{text-decoration:none;color:var(--dim)}footer a:hover{color:var(--text)}
 
 <header id="top">
   <div class="wrap nav">
-    <a class="brand" href="#"><img src="assets/logo.png" alt="" width="30" height="30">VantaDNS</a>
+    <a class="brand" href="#"><img src="assets/logo-192.png" alt="" width="30" height="30">VantaDNS</a>
     <nav aria-label="Main">
       <a href="#how">How it works</a><a href="#features">Features</a><a href="#privacy">Privacy</a><a href="#install">Install</a><a href="#faq">FAQ</a>
     </nav>
@@ -290,7 +294,7 @@ footer a{text-decoration:none;color:var(--dim)}footer a:hover{color:var(--text)}
       <div class="phone" id="phone">
         <div class="screen">
           <div class="notch"></div>
-          <div class="s-head"><img src="assets/logo.png" alt="">VantaDNS</div>
+          <div class="s-head"><img src="assets/logo-192.png" alt="" width="22" height="22">VantaDNS</div>
           <div class="power"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 3v8"/><path d="M6.6 6.6a8 8 0 1 0 10.8 0"/></svg></div>
           <div class="s-status">Protected</div>
           <div class="s-sub">Blocked in every app</div>
@@ -450,7 +454,7 @@ footer a{text-decoration:none;color:var(--dim)}footer a:hover{color:var(--text)}
 <section style="padding-top:0">
   <div class="wrap">
     <div class="final reveal">
-      <img src="assets/logo.png" alt="VantaDNS logo">
+      <img src="assets/logo-192.png" alt="VantaDNS logo" width="96" height="96" loading="lazy">
       <h2>Take your phone back.</h2>
       <p class="sec-lead" style="margin-inline:auto">Free, private, and ready in a minute.</p>
       <div class="actions">
@@ -530,7 +534,7 @@ footer a{text-decoration:none;color:var(--dim)}footer a:hover{color:var(--text)}
   var header = document.querySelector("header");
   addEventListener("scroll", function () { header.classList.toggle("scrolled", scrollY > 8); }, { passive: true });
   var spot = document.getElementById("spot");
-  addEventListener("pointermove", function (e) {
+  if (matchMedia("(pointer:fine)").matches) addEventListener("pointermove", function (e) {
     spot.style.setProperty("--mx", e.clientX + "px");
     spot.style.setProperty("--my", e.clientY + "px");
   }, { passive: true });
@@ -603,7 +607,8 @@ footer a{text-decoration:none;color:var(--dim)}footer a:hover{color:var(--text)}
     elB.textContent = fmt(blocked); elL.textContent = fmt(lookups); elT.textContent = fmt(today);
   }
   for (var i = 0; i < 6; i++) push();
-  if (!reduce) setInterval(push, 1400);
+  // Pause the demo feed while the tab is hidden (no work in background tabs).
+  if (!reduce) setInterval(function () { if (!document.hidden) push(); }, 1400);
 
   // ---- terminal ----
   var termDone = false;

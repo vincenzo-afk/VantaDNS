@@ -234,6 +234,7 @@ public class MainActivity extends Activity {
             tabButtons[i].setTextColor(sel ? GREEN : MUTED);
             tabButtons[i].setTypeface(sel ? Typeface.create("sans-serif-medium", Typeface.NORMAL) : Typeface.DEFAULT);
         }
+        if (listInfo != null) refresh(); // the newly shown tab is up to date immediately
     }
 
     @Override
@@ -1052,13 +1053,17 @@ public class MainActivity extends Activity {
         profileInfo.setText(Resolver.PROFILE_INFO[Resolver.profile]
                 + (on && n > 0 ? "\nFastest right now: " + Resolver.lastUpstream : ""));
 
-        long upd = prefs().getLong("updated", 0);
-        listInfo.setText(String.format("%,d domains blocked  •  %d custom rules\nUpdated: %s (auto weekly on Wi-Fi)",
-                Blocklist.size(), Blocklist.ruleCount(),
-                upd == 0 ? "built-in" : DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(new Date(upd))));
-        refreshLog();
-        refreshInsights();
-        refreshShield();
+        // Only the visible tab is refreshed each second; the others refresh when they are shown.
+        if (currentTab == 3) {
+            long upd = prefs().getLong("updated", 0);
+            listInfo.setText(String.format("%,d domains blocked  •  %d custom rules\nUpdated: %s%s",
+                    Blocklist.size(), Blocklist.ruleCount(),
+                    upd == 0 ? "built-in" : DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(new Date(upd)),
+                    bool(prefs(), "list_auto", false) ? " (auto weekly on Wi-Fi)" : ""));
+            refreshLog();
+        }
+        if (currentTab == 0) refreshInsights();
+        if (currentTab == 2) refreshShield();
     }
 
     private void refreshShield() {

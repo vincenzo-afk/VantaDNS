@@ -171,6 +171,7 @@ public class BlockerService extends VpnService implements Runnable, Power.Listen
         IpMap.clear();
         TunnelDetector.reset();
         Diag.reset();
+        Resolver.resetDiagnostics();
     }
 
     /** Strict mode's packet work happens in native code; this thread just sleeps until woken. */

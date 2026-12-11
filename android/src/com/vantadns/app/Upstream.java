@@ -39,7 +39,12 @@ abstract class Upstream {
     static final class Doh extends Upstream {
         private final URL url;
 
+        private volatile boolean tlsRecorded;
+
         Doh(String name, String url) throws Exception { super(name); this.url = new URL(url); }
+
+        /** Diagnostics were wiped (protection stopped): record TLS details again next time. */
+        void resetDiagnostics() { tlsRecorded = false; }
 
         @Override
         byte[] query(byte[] q) throws Exception {
@@ -54,7 +59,8 @@ abstract class Upstream {
             try (OutputStream o = c.getOutputStream()) { o.write(q); }
             if (c.getResponseCode() != 200) throw new Exception("HTTP " + c.getResponseCode());
             Diag.contact("DNS: " + name);
-            if (c instanceof javax.net.ssl.HttpsURLConnection) {
+            if (!tlsRecorded && c instanceof javax.net.ssl.HttpsURLConnection) {
+                tlsRecorded = true; // certificate details don't change per request: read them once
                 javax.net.ssl.HttpsURLConnection h = (javax.net.ssl.HttpsURLConnection) c;
                 String subject = null;
                 try {

@@ -160,6 +160,19 @@ public final class SecurityTests {
         byte[] neg = response(plain, 0, 1, rr(6, 900, soa.toByteArray()));
         check(Dns.minTtl(neg) == 120, "negative TTL from SOA minimum");
         check(Dns.minTtl(response(plain, 0, 0)) == 0, "no answers and no SOA: not cached");
+
+        // Cache hits carry the remaining TTL, never the original one; EDNS OPT is left alone.
+        byte[] cached = response(plain, 2, 0, rr(1, 300, new byte[]{1, 1, 1, 1}), rr(1, 20, new byte[]{2, 2, 2, 2}));
+        byte[] aged = Dns.aged(cached, 45);
+        java.util.List<Object[]> ttls = Dns.addresses(aged);
+        check((Long) ttls.get(0)[1] == 45 && (Long) ttls.get(1)[1] == 20, "cached TTLs capped at remaining time");
+        check(Dns.minTtl(cached) == 20, "aging works on a copy (cache entry unchanged)");
+        byte[] withOpt = Arrays.copyOf(cached, cached.length + 11);
+        System.arraycopy(new byte[]{0, 0, 41, 0x10, 0, 0, 0, (byte) 0x80, 0, 0, 0}, 0, withOpt, cached.length, 11);
+        withOpt[11] = 1; // ARCOUNT 1
+        byte[] agedOpt = Dns.aged(withOpt, 5);
+        check(agedOpt[agedOpt.length - 4] == (byte) 0x80, "EDNS OPT flags (DO bit) untouched by aging");
+        check(Arrays.equals(Dns.aged(new byte[]{1, 2, 3}, 5), new byte[]{1, 2, 3}), "malformed reply returned unchanged");
     }
 
     private static byte[] clientHello(String sni) {

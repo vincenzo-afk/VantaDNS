@@ -262,6 +262,32 @@ final class Dns {
     /** FORMERR reply for queries we refuse to parse or forward. */
     static byte[] formErr(byte[] q) { return emptyReply(q, 1); }
 
+    /**
+     * Copy of a cached reply whose record TTLs are capped at the time it has left in the cache,
+     * so apps don't keep an answer longer than the authoritative TTL allows. EDNS OPT records
+     * (whose "TTL" field holds flags) are left untouched. A malformed reply is returned unchanged.
+     */
+    static byte[] aged(byte[] r, long remainingSec) {
+        byte[] out = r.clone();
+        if (r.length < 12) return out;
+        int total = u16(r, 6) + u16(r, 8) + u16(r, 10);
+        int i = questionEnd(r);
+        if (i < 0) return out;
+        long cap = Math.max(0, Math.min(remainingSec, 0x7fffffffL));
+        for (int k = 0; k < total; k++) {
+            i = skipName(r, i);
+            if (i < 0 || i + 10 > r.length) return r.clone();
+            int type = u16(r, i), rdLen = u16(r, i + 8);
+            if (type != 41 && (u32(r, i + 4) & 0x7fffffffL) > cap) {
+                out[i + 4] = (byte) (cap >> 24); out[i + 5] = (byte) (cap >> 16);
+                out[i + 6] = (byte) (cap >> 8); out[i + 7] = (byte) cap;
+            }
+            i += 10 + rdLen;
+            if (i > r.length) return r.clone();
+        }
+        return out;
+    }
+
     /** SERVFAIL reply: used when an upstream answer is refused as malicious. */
     static byte[] servFail(byte[] q) { return emptyReply(q, 2); }
 

@@ -68,6 +68,13 @@ final class Resolver {
                  new Upstream.Dot("Quad9", "9.9.9.9", "dns.quad9.net")}};
     }
 
+    /** Lets the diagnostics re-record TLS details after they were wiped. */
+    static void resetDiagnostics() {
+        Upstream[][] ups = upstreams;
+        if (ups == null) return;
+        for (Upstream[] g : ups) for (Upstream u : g) if (u instanceof Upstream.Doh) ((Upstream.Doh) u).resetDiagnostics();
+    }
+
     static void clearCache() {
         synchronized (cache) { cache.clear(); expiry.clear(); }
         L.i("cache flushed");
@@ -135,7 +142,7 @@ final class Resolver {
                                 try { fetch(key, copy); } finally { refreshing.remove(key); }
                             });
                         }
-                        return withId(hit, q);
+                        return withId(Dns.aged(hit, (exp[0] - now) / 1000), q); // remaining TTL
                     }
                     if (now - exp[0] < STALE_MS) stale = hit;
                 }
@@ -146,7 +153,8 @@ final class Resolver {
         // Serve-stale: if every upstream failed, an old answer beats a broken page.
         if (r == null && stale != null) L.i("all upstreams failed: stale answer served");
         if (r == null && stale == null) L.w("all upstreams failed, nothing cached");
-        return r != null ? r : stale != null ? withId(stale, q) : null;
+        // Served stale answers get a 30 s TTL (RFC 8767) so apps retry soon.
+        return r != null ? r : stale != null ? withId(Dns.aged(stale, 30), q) : null;
     }
 
     private static byte[] withId(byte[] cached, byte[] q) {
