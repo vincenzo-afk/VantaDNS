@@ -14,7 +14,8 @@ final class Decoys {
     static volatile double rate = 0.15;
     static final AtomicLong sent = new AtomicLong(), real = new AtomicLong();
 
-    private static final Random rnd = new Random();
+    // Unpredictable, so an observer cannot model which lookups are decoys.
+    private static final Random rnd = new java.security.SecureRandom();
     private static final String[] POPULAR = {
             // news
             "bbc.com", "cnn.com", "nytimes.com", "theguardian.com", "reuters.com", "apnews.com", "aljazeera.com",

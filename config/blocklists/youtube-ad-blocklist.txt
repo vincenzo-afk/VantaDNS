@@ -5,13 +5,9 @@
 # Blocking s.youtube.com and googleadservices.com reduces ad tracking & frequency.
 # ============================================================
 
-||s.youtube.com^
 ||ads.youtube.com^
 ||ad.youtube.com^
 ||youtube.ad.com^
-||youtube-ui.l.google.com^
-||yt3.ggpht.com^
-||video-stats.l.google.com^
 ||googleadservices.com^
 ||googlesyndication.com^
 ||doubleclick.net^

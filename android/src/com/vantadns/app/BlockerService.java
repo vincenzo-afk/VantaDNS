@@ -204,8 +204,10 @@ public class BlockerService extends VpnService implements Runnable, Power.Listen
             Power.start(this, this);
             Resolver.warmUp();
             // Threads die after 30 s idle, so a quiet phone holds no worker threads at all.
-            pool = new ThreadPoolExecutor(0, 16, 30, TimeUnit.SECONDS, new SynchronousQueue<>(),
-                    new ThreadPoolExecutor.CallerRunsPolicy());
+            // Never run work on the packet-reading thread (the old CallerRunsPolicy did, so one slow
+            // upstream answer froze every lookup on the phone): overflow is dropped and the app's
+            // resolver simply retries.
+            pool = Resolver.newBounded(48, 512);
             FileDescriptor[] pipe = Os.pipe();
             wakeRead = pipe[0];
             wakeWrite = pipe[1];
@@ -213,16 +215,36 @@ public class BlockerService extends VpnService implements Runnable, Power.Listen
             while (!stopRequested) {
                 if (thermalPaused) { waitWhilePaused(); continue; }
                 strictNow = strictWanted();
-                strictActive = strictNow;
-                ParcelFileDescriptor t = strictNow ? establishStrict() : establish();
+                ParcelFileDescriptor t = null;
+                if (strictNow) {
+                    try {
+                        t = establishStrict();
+                    } catch (Exception e) {
+                        L.w("ad-strict tunnel could not be established");
+                    }
+                    // None of the chosen apps exist any more, or the VPN refused: keep the phone
+                    // protected in normal mode instead of silently stopping protection.
+                    if (t == null) strictNow = false;
+                }
+                if (t == null) t = establish();
                 if (t == null) break;
+                strictActive = strictNow;
                 tun = t;
                 running = true;
                 VantaWidget.refresh(this);
                 if (strictNow) {
-                    startStrict(t);
+                    boolean started = false;
+                    try {
+                        startStrict(t);
+                        started = true;
+                    } catch (Throwable e) {
+                        L.w("ad-strict engine failed to start; selected apps stay blocked until restart");
+                        stopStrict();
+                    }
+                    // If the engine failed, the strict VPN stays up with nothing behind it, so the
+                    // chosen apps are blocked (fail closed) rather than bypassing the filter.
                     waitForWake();
-                    stopStrict();
+                    if (started) stopStrict();
                 } else {
                     L.i("tunnel established (eco=" + Power.eco() + ")");
                     pump(t, buf);

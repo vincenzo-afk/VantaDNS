@@ -28,10 +28,19 @@ final class Resolver {
     static final AtomicLong cacheHits = new AtomicLong(), latencySum = new AtomicLong(), resolved = new AtomicLong();
 
     private static Upstream[][] upstreams;
-    // Bounded: at most 32 concurrent upstream exchanges; excess work is refused, not queued forever.
-    private static final ExecutorService racers = new java.util.concurrent.ThreadPoolExecutor(
-            4, 32, 30, TimeUnit.SECONDS, new java.util.concurrent.ArrayBlockingQueue<>(256),
-            new java.util.concurrent.ThreadPoolExecutor.DiscardPolicy());
+    // Bounded but wide: up to 48 upstream exchanges run at once (a feed or video page fires dozens of
+    // lookups together). core == max so threads are created immediately instead of only after the
+    // queue fills (which limited 3.1 to 4 parallel lookups and made images time out); idle threads
+    // die after 30 s. Excess work beyond the queue is dropped, never queued forever.
+    private static final ExecutorService racers = newBounded(48, 512);
+
+    static java.util.concurrent.ThreadPoolExecutor newBounded(int threads, int queue) {
+        java.util.concurrent.ThreadPoolExecutor p = new java.util.concurrent.ThreadPoolExecutor(
+                threads, threads, 30, TimeUnit.SECONDS, new java.util.concurrent.ArrayBlockingQueue<>(queue),
+                new java.util.concurrent.ThreadPoolExecutor.DiscardPolicy());
+        p.allowCoreThreadTimeOut(true);
+        return p;
+    }
 
     private static final int CACHE_MAX = 4000;
     // Short on purpose: a stale answer could outlive an upstream (Quad9/Cloudflare) threat verdict.

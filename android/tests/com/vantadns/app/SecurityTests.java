@@ -25,6 +25,8 @@ public final class SecurityTests {
         ipMap();
         validation();
         updater();
+        contentNotBlocked();
+        parallelLookups();
         fuzz();
         System.out.println("ALL SECURITY TESTS PASSED (" + passed + " checks)");
     }
@@ -280,6 +282,61 @@ public final class SecurityTests {
                 && AppUpdater.compareVersions("2.10", "2.9") > 0, "version comparison");
         check(AppUpdater.ASSET_PREFIX.startsWith("https://github.com/vincenzo-afk/VantaDNS/releases/download/"),
                 "assets pinned to this repository");
+    }
+
+    /**
+     * Over-blocking regression: domains that apps need to show posts, images and thumbnails must
+     * never be blocked by the bundled lists (3.1 blocked yt3.ggpht.com and graph.instagram.com).
+     * Mirrors Blocklist.why(): most-specific suffix first; an allowlist suffix wins when reached.
+     */
+    private static void contentNotBlocked() {
+        java.util.Set<String> bl = new java.util.HashSet<>(), al = new java.util.HashSet<>();
+        try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(
+                new java.util.zip.GZIPInputStream(new java.io.FileInputStream("assets/blocklist.gz")), StandardCharsets.UTF_8))) {
+            for (String l; (l = r.readLine()) != null; ) if (!l.isEmpty()) bl.add(l.trim());
+            for (String l : java.nio.file.Files.readAllLines(java.nio.file.Paths.get("assets/allowlist.txt")))
+                if (!l.isEmpty()) al.add(l.trim());
+        } catch (java.io.IOException e) {
+            check(false, "bundled lists readable (run build.sh first): " + e);
+        }
+        check(bl.size() > 100_000, "bundled blocklist present");
+        String[] content = {"i.ytimg.com", "yt3.ggpht.com", "yt4.ggpht.com", "yt3.googleusercontent.com",
+                "www.youtube.com", "m.youtube.com", "youtubei.googleapis.com", "s.youtube.com",
+                "youtube-ui.l.google.com", "rr1---sn-ci5gup-qxae.googlevideo.com",
+                "www.instagram.com", "i.instagram.com", "graph.instagram.com", "scontent.cdninstagram.com",
+                "static.cdninstagram.com", "scontent-bom1-1.cdninstagram.com", "graph.facebook.com",
+                "b-graph.facebook.com", "instagram.fbom1-1.fna.fbcdn.net", "pbs.twimg.com", "i.redd.it"};
+        for (String d : content) check(bundledVerdict(d, bl, al) == null, "content domain not blocked: " + d);
+        String[] ads = {"doubleclick.net", "googleads.g.doubleclick.net", "app-measurement.com",
+                "x.sonar.faae1-1.fna.fbcdn.net"};
+        for (String d : ads) check(bundledVerdict(d, bl, al) != null, "ad/tracker still blocked: " + d);
+    }
+
+    private static String bundledVerdict(String d, java.util.Set<String> bl, java.util.Set<String> al) {
+        String[] p = d.split("\\.");
+        String blocked = null;
+        for (int i = 0; i < p.length - 1; i++) {
+            String s = String.join(".", Arrays.copyOfRange(p, i, p.length));
+            if (al.contains(s)) return null;
+            if (blocked == null && bl.contains(s)) blocked = s;
+        }
+        return blocked;
+    }
+
+    /** 3.1 regression: the resolver pool ran only 4 lookups at once. It must run many in parallel. */
+    private static void parallelLookups() {
+        java.util.concurrent.ThreadPoolExecutor p = Resolver.newBounded(48, 512);
+        java.util.concurrent.CountDownLatch started = new java.util.concurrent.CountDownLatch(40);
+        java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
+        for (int i = 0; i < 40; i++) p.execute(() -> {
+            started.countDown();
+            try { release.await(); } catch (InterruptedException ignored) { }
+        });
+        boolean all;
+        try { all = started.await(3, java.util.concurrent.TimeUnit.SECONDS); } catch (InterruptedException e) { all = false; }
+        release.countDown();
+        p.shutdownNow();
+        check(all, "40 slow lookups run concurrently (not 4 at a time)");
     }
 
     /** Malformed-input fuzzing: parsers must never throw, hang, or return garbage types. */

@@ -21,7 +21,7 @@ final class BackupValidator {
 
     static final Set<String> BOOL_KEYS = new HashSet<>(Arrays.asList(
             "capture", "decoys", "digest", "eco", "guard", "list_auto", "prefetch", "strict",
-            "tunnel", "tunnelBlock", "uncloak", "vpn_disclosed"));
+            "tunnel", "tunnelBlock", "uncloak", "vpn_disclosed", "eco_asked"));
     private static final Pattern PKG = Pattern.compile("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+");
 
     private BackupValidator() { }

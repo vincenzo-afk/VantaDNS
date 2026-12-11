@@ -303,22 +303,48 @@ public class MainActivity extends Activity {
         return c;
     }
 
-    /** Turning Ad-Strict on must be confirmed: it removes protection from every other app. */
+    private final java.util.Map<String, Switch> switches = new java.util.HashMap<>();
+    private boolean silentSwitch;
+    private AlertDialog strictDialog, pickerDialog;
+    private boolean pickerLoading;
+
+    /** Sets a switch and its pref without firing its change handler (no restart, no dialog). */
+    private void setSwitchSilently(String key, boolean on) {
+        prefs().edit().putBoolean(key, on).apply();
+        applyPrefs(this);
+        Switch s = switches.get(key);
+        if (s == null) return;
+        silentSwitch = true;
+        try { s.setChecked(on); } finally { silentSwitch = false; }
+    }
+
+    /**
+     * Turning Ad-Strict on must be confirmed: it removes protection from every other app.
+     * Only one confirmation can be open; rapid taps never stack dialogs or restarts.
+     */
     private void confirmStrict() {
-        if (!prefs().getBoolean("strict", false)) { restartTunnel(); return; }
+        if (!prefs().getBoolean("strict", false)) {
+            if (strictDialog != null && strictDialog.isShowing()) strictDialog.dismiss();
+            restartTunnel();
+            return;
+        }
+        if (strictDialog != null && strictDialog.isShowing()) return;
         android.text.SpannableString title = new android.text.SpannableString("Turn on Ad-Strict?");
         title.setSpan(new android.text.style.ForegroundColorSpan(TEXT), 0, title.length(), 0);
-        new AlertDialog.Builder(this)
+        strictDialog = new AlertDialog.Builder(this)
                 .setTitle(title)
                 .setMessage("Warning: Ad-Strict filters only selected apps. All other apps will temporarily "
                         + "lose ad blocking. Some apps also stitch ads directly into video streams, which "
                         + "cannot be blocked without breaking the app.")
                 .setCancelable(false)
-                .setPositiveButton("Turn on", (d, w) -> restartTunnel())
-                .setNegativeButton("Cancel", (d, w) -> {
-                    prefs().edit().putBoolean("strict", false).apply();
-                    recreate(); // redraw the switch as off
+                .setPositiveButton("Turn on", (d, w) -> {
+                    if (prefs().getStringSet("strictApps", new HashSet<>()).isEmpty()) {
+                        toast("Choose the apps for Ad-Strict first.");
+                        pickApps("Ad-Strict apps", "strictApps");
+                    }
+                    restartTunnel();
                 })
+                .setNegativeButton("Cancel", (d, w) -> setSwitchSilently("strict", false))
                 .show();
     }
 
@@ -735,10 +761,12 @@ public class MainActivity extends Activity {
         s.setTextSize(15);
         s.setChecked(prefs().getBoolean(key, def));
         s.setOnCheckedChangeListener((v, on) -> {
+            if (silentSwitch) return; // programmatic reset, not a user change
             prefs().edit().putBoolean(key, on).apply();
             applyPrefs(this);
             if (onChange != null) onChange.run();
         });
+        switches.put(key, s);
         row.addView(s);
         if (help != null) row.addView(label(help, 12, MUTED, false));
         return row;
@@ -753,10 +781,19 @@ public class MainActivity extends Activity {
 
     // ---- actions ----------------------------------------------------------------------------
 
+    /**
+     * Restarts the tunnel to apply settings. Coalesced: several quick changes (or repeated taps)
+     * cause one restart 400 ms after the last one, instead of a pile of tunnel restarts.
+     */
     private void restartTunnel() {
+        ui.removeCallbacks(doRestart);
+        ui.postDelayed(doRestart, 400);
+    }
+
+    private final Runnable doRestart = () -> {
         if (BlockerService.running)
             startService(new Intent(this, BlockerService.class).setAction(BlockerService.ACTION_RESTART));
-    }
+    };
 
     private void toast(String m) { Toast.makeText(this, m, Toast.LENGTH_LONG).show(); }
 
@@ -795,31 +832,52 @@ public class MainActivity extends Activity {
     /** Multi-select of launchable apps; chosen apps skip the tunnel entirely (e.g. banking apps). */
     private void pickBypassApps() { pickApps("Apps that skip the filter", "bypassApps"); }
 
+    /**
+     * App picker. Loading every installed app's label is slow on phones with many apps, so it runs
+     * off the UI thread (the screen no longer freezes) and only one picker can be open or loading.
+     */
     private void pickApps(String title, String prefKey) {
-        PackageManager pm = getPackageManager();
-        List<ResolveInfo> found = pm.queryIntentActivities(
-                new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0);
-        TreeMap<String, String> byLabel = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
-        for (ResolveInfo r : found) {
-            String pkg = r.activityInfo.packageName;
-            if (!pkg.equals(getPackageName())) byLabel.put(r.loadLabel(pm) + "", pkg);
-        }
-        String[] labels = byLabel.keySet().toArray(new String[0]);
-        String[] pkgs = byLabel.values().toArray(new String[0]);
-        Set<String> chosen = new HashSet<>(prefs().getStringSet(prefKey, new HashSet<>()));
-        boolean[] checked = new boolean[pkgs.length];
-        for (int i = 0; i < pkgs.length; i++) checked[i] = chosen.contains(pkgs[i]);
-        new AlertDialog.Builder(this)
-                .setTitle(title)
-                .setMultiChoiceItems(labels, checked, (d, i, on) -> {
-                    if (on) chosen.add(pkgs[i]); else chosen.remove(pkgs[i]);
-                })
-                .setPositiveButton("Save", (d, w) -> {
-                    prefs().edit().putStringSet(prefKey, chosen).apply();
-                    restartTunnel();
-                })
-                .setNegativeButton("Cancel", null)
-                .show();
+        if (pickerLoading || (pickerDialog != null && pickerDialog.isShowing())) return;
+        pickerLoading = true;
+        Toast loading = Toast.makeText(this, "Loading apps...", Toast.LENGTH_SHORT);
+        loading.show();
+        background(() -> {
+            PackageManager pm = getPackageManager();
+            TreeMap<String, String> byLabel = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+            try {
+                List<ResolveInfo> found = pm.queryIntentActivities(
+                        new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0);
+                for (ResolveInfo r : found) {
+                    String pkg = r.activityInfo.packageName;
+                    if (pkg.equals(getPackageName())) continue;
+                    String label = String.valueOf(r.loadLabel(pm));
+                    // Two apps can share a label: keep both by disambiguating with the package.
+                    byLabel.put(byLabel.containsKey(label) ? label + " (" + pkg + ")" : label, pkg);
+                }
+            } catch (RuntimeException ignored) {
+            }
+            runOnUiThread(() -> {
+                pickerLoading = false;
+                loading.cancel();
+                if (isFinishing() || isDestroyed()) return;
+                String[] labels = byLabel.keySet().toArray(new String[0]);
+                String[] pkgs = byLabel.values().toArray(new String[0]);
+                Set<String> chosen = new HashSet<>(prefs().getStringSet(prefKey, new HashSet<>()));
+                boolean[] checked = new boolean[pkgs.length];
+                for (int i = 0; i < pkgs.length; i++) checked[i] = chosen.contains(pkgs[i]);
+                pickerDialog = new AlertDialog.Builder(this)
+                        .setTitle(title)
+                        .setMultiChoiceItems(labels, checked, (d, i, on) -> {
+                            if (on) chosen.add(pkgs[i]); else chosen.remove(pkgs[i]);
+                        })
+                        .setPositiveButton("Save", (d, w) -> {
+                            prefs().edit().putStringSet(prefKey, chosen).apply();
+                            restartTunnel();
+                        })
+                        .setNegativeButton("Cancel", null)
+                        .show();
+            });
+        });
     }
 
     private void updateLists() {
@@ -853,7 +911,9 @@ public class MainActivity extends Activity {
                     e.blocked ? TEXT : MUTED, false);
             t.setSingleLine(true);
             t.setPadding(px(2), px(7), px(2), px(7));
-            String domain = e.name.split(" ")[0]; // cloaked entries read "name -> target"
+            // Entries read "name", "name -> target" (cloaked) or "[strict] sni name (why)".
+            String[] parts = e.name.split(" ");
+            String domain = parts[0].equals("[strict]") && parts.length > 2 && parts[1].equals("sni") ? parts[2] : parts[0];
             t.setOnClickListener(v -> toast(Blocklist.toggleRule(this, domain, e.blocked)));
             logBox.addView(t);
             shown++;
@@ -985,6 +1045,36 @@ public class MainActivity extends Activity {
         AppUpdater.inForeground = true;
         ui.post(tick);
         AppUpdater.checkOnLaunch(this);
+        ui.postDelayed(this::maybeAskEco, 900);
+    }
+
+    private AlertDialog ecoDialog;
+
+    /**
+     * One-time prompt offering "Always use eco mode". Shown once, never on top of the required
+     * update screen or another dialog; either answer is remembered.
+     */
+    private void maybeAskEco() {
+        if (isFinishing() || isDestroyed()) return;
+        SharedPreferences sp = prefs();
+        if (sp.getBoolean("eco_asked", false) || bool(sp, "eco", false)) return;
+        if (AppUpdater.pending(this) != null) return;
+        if ((ecoDialog != null && ecoDialog.isShowing()) || (strictDialog != null && strictDialog.isShowing())
+                || (pickerDialog != null && pickerDialog.isShowing()) || !sp.getBoolean("vpn_disclosed", false)) return;
+        android.text.SpannableString title = new android.text.SpannableString("Save battery with Eco mode?");
+        title.setSpan(new android.text.style.ForegroundColorSpan(TEXT), 0, title.length(), 0);
+        ecoDialog = new AlertDialog.Builder(this)
+                .setTitle(title)
+                .setMessage("Eco mode keeps ads and trackers blocked but uses less battery: it skips "
+                        + "decoy lookups, prefetching and parallel requests.\n\nTurn on \"Always use eco "
+                        + "mode\"? You can change this any time in Shield → Always use eco mode.")
+                .setPositiveButton("Turn on", (d, w) -> {
+                    sp.edit().putBoolean("eco_asked", true).apply();
+                    setSwitchSilently("eco", true);
+                    toast("Eco mode is on");
+                })
+                .setNegativeButton("Not now", (d, w) -> sp.edit().putBoolean("eco_asked", true).apply())
+                .show();
     }
     @Override protected void onPause() { super.onPause(); AppUpdater.inForeground = false; ui.removeCallbacks(tick); }
 }

@@ -249,6 +249,8 @@ final class Blocklist {
 
     /** Cycles a domain: listed/blocked -> user-allowed; allowed -> user-blocked; user rule -> removed. */
     static String toggleRule(Context ctx, String domain, boolean currentlyBlocked) {
+        domain = domain == null ? "" : domain.trim().toLowerCase(java.util.Locale.ROOT);
+        if (!validDomain(domain)) return "No domain rule can be made for this entry";
         Set<String> allow = new HashSet<>(userAllow), block = new HashSet<>(userBlock);
         String result;
         L.i("user rule changed"); L.d("rule change for " + domain);

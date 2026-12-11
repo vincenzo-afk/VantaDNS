@@ -10,8 +10,6 @@
 ||adservice.google.com^
 ||telemetry.microsoft.com^
 ||analytics.google.com^
-||facebook.com/tr^
-||graph.facebook.com^
 
 # Spotify Ad & Telemetry Endpoints
 ||adclick.g.doubleclick.net^
@@ -23,11 +21,8 @@
 ||ads-fa.spotify.com^
 
 # YouTube Tracking & Telemetry Endpoints
-||s.youtube.com^
 ||ads.youtube.com^
 ||ad.youtube.com^
-||youtube-ui.l.google.com^
-||video-stats.l.google.com^
 
 # Mobile App Ad Networks
 ||unityads.unity3d.com^

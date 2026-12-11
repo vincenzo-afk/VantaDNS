@@ -13,3 +13,20 @@
 # ============================================================
 
 # False-positive overrides go below this line:
+
+# Content domains that social/video apps need to show posts, images and thumbnails.
+# Blocking any of these leaves feeds empty or images blank (reported for Instagram/YouTube).
+# YouTube: channel avatars/thumbnails, watch-history/playback stats, web front-end alias
+@@||ggpht.com^
+@@||ytimg.com^
+@@||yt3.googleusercontent.com^
+@@||s.youtube.com^
+@@||youtube-ui.l.google.com^
+@@||video-stats.l.google.com^
+@@||youtubei.googleapis.com^
+# Instagram / Facebook: feed + media APIs (fbcdn.net is NOT allowed wholesale: its sonar.* beacons stay blocked)
+@@||graph.instagram.com^
+@@||i.instagram.com^
+@@||cdninstagram.com^
+@@||graph.facebook.com^
+@@||b-graph.facebook.com^
