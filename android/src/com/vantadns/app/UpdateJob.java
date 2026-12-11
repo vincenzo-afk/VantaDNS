@@ -13,6 +13,7 @@ import android.content.Context;
  * - APP_UPDATE (every ~12 h, any network): checks for a required app update and notifies.
  */
 public class UpdateJob extends JobService {
+    static { Resolver.configureHttp(); } // before any HTTP connection is made
     private static final int BLOCKLISTS = 7;
     private static final int APP_UPDATE = 9; // 8 is DigestJob's id
 

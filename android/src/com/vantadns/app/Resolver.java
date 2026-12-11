@@ -36,6 +36,32 @@ final class Resolver {
     // die after 30 s. Excess work beyond the queue is dropped, never queued forever.
     private static final ExecutorService racers = newBounded(48, 512);
 
+    /**
+     * Background cache refreshes (stale-while-revalidate, prefetch) run on their OWN small pool:
+     * a refresh waits for an upstream query that runs on `racers`, so running refreshes on
+     * `racers` too could fill it and stall every live lookup for seconds.
+     */
+    private static final java.util.concurrent.ThreadPoolExecutor refreshers = newRefreshPool();
+
+    private static java.util.concurrent.ThreadPoolExecutor newRefreshPool() {
+        java.util.concurrent.ThreadPoolExecutor p = new java.util.concurrent.ThreadPoolExecutor(
+                4, 4, 30, TimeUnit.SECONDS, new java.util.concurrent.ArrayBlockingQueue<>(64),
+                new java.util.concurrent.ThreadPoolExecutor.AbortPolicy());
+        p.allowCoreThreadTimeOut(true);
+        return p;
+    }
+
+    /** Refreshes one cache entry in the background; a refused refresh never leaves its key stuck. */
+    private static void refreshAsync(String key, byte[] q) {
+        try {
+            refreshers.execute(() -> {
+                try { fetch(key, q); } finally { refreshing.remove(key); }
+            });
+        } catch (java.util.concurrent.RejectedExecutionException e) {
+            refreshing.remove(key);
+        }
+    }
+
     static java.util.concurrent.ThreadPoolExecutor newBounded(int threads, int queue) {
         java.util.concurrent.ThreadPoolExecutor p = new java.util.concurrent.ThreadPoolExecutor(
                 threads, threads, 30, TimeUnit.SECONDS, new java.util.concurrent.ArrayBlockingQueue<>(queue),
@@ -57,13 +83,20 @@ final class Resolver {
         }
     };
 
-    static synchronized void init() throws Exception {
-        if (upstreams != null) return;
-        // Keep more encrypted DoH connections alive per provider (Java's default is 5): a busy
-        // page fires dozens of lookups at once, and every extra connection would otherwise need
-        // a fresh TLS handshake (an extra round trip) before the first answer.
+    /**
+     * Keep more encrypted DoH connections alive per provider (Java's default is 5): a busy page
+     * fires dozens of lookups at once, and every extra connection would otherwise need a fresh
+     * TLS handshake. Android reads these once, when the first HTTP connection is made, so this
+     * runs from the static initialiser of every entry point (activity, service, jobs).
+     */
+    static void configureHttp() {
         System.setProperty("http.keepAlive", "true");
         System.setProperty("http.maxConnections", "16");
+    }
+
+    static synchronized void init() throws Exception {
+        if (upstreams != null) return;
+
         upstreams = new Upstream[][]{
                 {new Upstream.Doh("Cloudflare", "https://1.1.1.1/dns-query"),
                  new Upstream.Doh("Google", "https://8.8.8.8/dns-query")},
@@ -82,6 +115,7 @@ final class Resolver {
 
     static void clearCache() {
         synchronized (cache) { cache.clear(); expiry.clear(); }
+        refreshing.clear();
         L.i("cache flushed");
     }
 
@@ -91,13 +125,14 @@ final class Resolver {
      */
     /**
      * The phone switched networks (Wi-Fi <-> mobile): encrypted connections opened on the old
-     * network are dead. Drop them and open a fresh one right away (even in eco mode: one query),
+     * network are dead. Drop them and open a fresh one right away (one example.com query, not in eco),
      * so the first lookups on the new network don't stall on a dead connection.
      */
     static void onNetworkChanged() {
         Upstream[][] ups = upstreams;
         if (ups == null) return;
         for (Upstream[] g : ups) for (Upstream u : g) if (u instanceof Upstream.Dot) ((Upstream.Dot) u).dropIdle();
+        if (Power.eco()) return; // eco: skip the warm-up probe; the first real lookup opens it
         racers.execute(() -> {
             try {
                 Upstream u = fastest(upstreams[profile])[0];
@@ -160,9 +195,7 @@ final class Resolver {
                         // Prefetch: refresh popular entries in the last quarter of their TTL.
                         if (prefetch && !Power.eco() && exp[0] - now < exp[1] / 4 && refreshing.add(key)) {
                             byte[] copy = q.clone();
-                            racers.execute(() -> {
-                                try { fetch(key, copy); } finally { refreshing.remove(key); }
-                            });
+                            refreshAsync(key, copy);
                         }
                         return withId(Dns.aged(hit, (exp[0] - now) / 1000), q); // remaining TTL
                     }
@@ -175,9 +208,7 @@ final class Resolver {
         // the app never waits on the network for a name it looked up a minute ago.
         if (stale != null && key != null && refreshing.add(key)) {
             byte[] copy = q.clone();
-            racers.execute(() -> {
-                try { fetch(key, copy); } finally { refreshing.remove(key); }
-            });
+            refreshAsync(key, copy);
             cacheHits.incrementAndGet();
             return withId(Dns.aged(stale, 30), q);
         }
@@ -242,9 +273,9 @@ final class Resolver {
         // lookups across providers over time). If it fails, resolution fails (fail closed).
         Upstream[] order = singleUpstream ? new Upstream[]{ups[0]} : fastest(ups);
         // Privacy: one provider per query. The next upstream is only asked if the first one fails
-        // or is unusually slow: 3x its own average response time, between 0.4 s and 2 s. A slow
+        // or is unusually slow: 3x its own average response time, between 0.8 s and 2 s. A slow
         // or stuck provider no longer costs a full 2 s on every lookup.
-        long hedgeMs = Math.max(400, Math.min(2000, order[0].ewmaMs * 3));
+        long hedgeMs = Math.max(800, Math.min(2000, order[0].ewmaMs * 3));
         LinkedBlockingQueue<Object> done = new LinkedBlockingQueue<>();
         int started = 0, finished = 0;
         long deadline = System.currentTimeMillis() + 4000;
