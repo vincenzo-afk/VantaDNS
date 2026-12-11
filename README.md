@@ -1,6 +1,9 @@
 <div align="center">
 
-<img src="docs/assets/logo.png" alt="VantaDNS Logo" width="140" />
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/mark-white-512.png">
+  <img src="docs/assets/mark-black-512.png" alt="VantaDNS Logo" width="140" />
+</picture>
 
 # VantaDNS
 

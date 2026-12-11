@@ -26,7 +26,7 @@ final class AnswerGuard {
     private static final String[] LOCAL_SUFFIXES = {"local", "lan", "home", "home.arpa", "internal",
             "localdomain", "intranet", "corp", "private", "localhost", "arpa", "test", "invalid"};
     private static final String[] PRIVATE_OK = {"nip.io", "sslip.io", "xip.io", "localtest.me", "lvh.me",
-            "plex.direct", "fritz.box", "local.gd", "traefik.me"};
+            "plex.direct", "fritz.box", "local.gd", "traefik.me", "ts.net"};
 
     private AnswerGuard() { }
 
@@ -65,14 +65,23 @@ final class AnswerGuard {
             if (a.isAnyLocalAddress()) return false;
             if (a.isLoopbackAddress() || a.isLinkLocalAddress() || a.isSiteLocalAddress()) return true;
             byte[] b = a.getAddress();
-            if (b.length == 16) {
-                if ((b[0] & 0xfe) == 0xfc) return true; // fc00::/7 unique local
-                boolean mapped = true;
-                for (int i = 0; i < 10; i++) if (b[i] != 0) { mapped = false; break; }
-                if (mapped && (b[10] & 0xff) == 0xff && (b[11] & 0xff) == 0xff) {
-                    return isPrivate((b[12] & 0xff) + "." + (b[13] & 0xff) + "." + (b[14] & 0xff) + "." + (b[15] & 0xff));
-                }
+            if (b.length == 4) {
+                int b0 = b[0] & 0xff, b1 = b[1] & 0xff;
+                if (b0 == 0) return true;                          // 0.0.0.0/8 (0.0.0.0 itself exempt above)
+                if (b0 == 100 && (b1 & 0xc0) == 64) return true;   // 100.64.0.0/10 carrier-grade NAT
+                return false;
             }
+            if ((b[0] & 0xfe) == 0xfc) return true; // fc00::/7 unique local
+            String v4 = (b[12] & 0xff) + "." + (b[13] & 0xff) + "." + (b[14] & 0xff) + "." + (b[15] & 0xff);
+            boolean zero10 = true;
+            for (int i = 0; i < 10; i++) if (b[i] != 0) { zero10 = false; break; }
+            // ::ffff:a.b.c.d (mapped) and ::a.b.c.d (compatible) carry an IPv4 address
+            if (zero10 && (((b[10] & 0xff) == 0xff && (b[11] & 0xff) == 0xff) || (b[10] == 0 && b[11] == 0)))
+                return !v4.equals("0.0.0.0") && !v4.equals("0.0.0.1") && isPrivate(v4);
+            // 64:ff9b::/96 NAT64: a private IPv4 wrapped for IPv6-only networks still reaches the LAN
+            boolean nat64 = (b[0] & 0xff) == 0x00 && (b[1] & 0xff) == 0x64 && (b[2] & 0xff) == 0xff && (b[3] & 0xff) == 0x9b;
+            for (int i = 4; nat64 && i < 12; i++) if (b[i] != 0) nat64 = false;
+            if (nat64) return isPrivate(v4);
             return false;
         } catch (Exception e) {
             return false;

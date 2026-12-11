@@ -108,5 +108,65 @@ final class Sni {
         return found != null ? found : NO_SNI;
     }
 
+    private static final String[] HTTP_METHODS = {"GET ", "POST ", "HEAD ", "PUT ", "DELETE ", "OPTIONS ",
+            "PATCH ", "CONNECT ", "TRACE "};
+
+    /** True if the bytes start like an HTTP/1.x request line. */
+    static boolean looksLikeHttp(byte[] b, int len) {
+        for (String m : HTTP_METHODS) {
+            if (len < m.length()) {
+                boolean prefix = true; // could still become this method
+                for (int i = 0; i < len; i++) if (b[i] != m.charAt(i)) { prefix = false; break; }
+                if (prefix && len > 0) return true;
+                continue;
+            }
+            boolean ok = true;
+            for (int i = 0; i < m.length(); i++) if (b[i] != m.charAt(i)) { ok = false; break; }
+            if (ok) return true;
+        }
+        return false;
+    }
+
+    /** True once the HTTP request headers are complete (blank line seen). */
+    static boolean headersComplete(byte[] b, int len) {
+        for (int i = 3; i < len; i++)
+            if (b[i] == '\n' && b[i - 1] == '\r' && b[i - 2] == '\n' && b[i - 3] == '\r') return true;
+        return false;
+    }
+
+    /**
+     * Lowercase host name from an HTTP/1.x request's Host header (port and trailing dot removed),
+     * or null if this is not HTTP, there is no Host header, or the host is an IP literal.
+     */
+    static String httpHost(byte[] b, int len) {
+        if (!looksLikeHttp(b, len)) return null;
+        int end = Math.min(len, 8192);
+        int i = 0;
+        while (i < end) {
+            int lineEnd = i;
+            while (lineEnd < end && b[lineEnd] != '\n') lineEnd++;
+            int e = lineEnd > i && b[lineEnd - 1] == '\r' ? lineEnd - 1 : lineEnd;
+            if (e - i == 0 && i > 0) break; // end of headers
+            if (e - i > 5 && (b[i] | 0x20) == 'h' && (b[i + 1] | 0x20) == 'o' && (b[i + 2] | 0x20) == 's'
+                    && (b[i + 3] | 0x20) == 't' && b[i + 4] == ':') {
+                StringBuilder sb = new StringBuilder();
+                for (int k = i + 5; k < e; k++) {
+                    char c = (char) (b[k] & 0xff);
+                    if (c == ' ' || c == '\t') { if (sb.length() == 0) continue; else break; }
+                    if (c == ':') break; // port
+                    if (c >= 'A' && c <= 'Z') c = (char) (c + 32);
+                    if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '.' || c == '_')) return null;
+                    sb.append(c);
+                }
+                String h = sb.toString();
+                if (h.endsWith(".")) h = h.substring(0, h.length() - 1);
+                if (h.isEmpty() || h.matches("[0-9.]+")) return null; // IP literal: the IP map handles it
+                return h;
+            }
+            i = lineEnd + 1;
+        }
+        return null;
+    }
+
     private static int u16(byte[] b, int i) { return ((b[i] & 0xff) << 8) | (b[i + 1] & 0xff); }
 }

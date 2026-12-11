@@ -263,6 +263,11 @@ public class MainActivity extends Activity {
         powerLabel.setPadding(0, px(16), 0, 0);
         box.addView(powerLabel);
         status = label("", 13, MUTED, false);
+        status.setOnClickListener(v -> {
+            if (!BlockerService.privateDnsBypass) return;
+            try { startActivity(new Intent(android.provider.Settings.ACTION_WIRELESS_SETTINGS)); }
+            catch (Exception e) { toast("Open Settings > Network > Private DNS and choose Off."); }
+        });
         status.setGravity(Gravity.CENTER);
         box.addView(status);
         return box;
@@ -623,7 +628,8 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void restore(android.net.Uri uri) throws Exception {
+    /** Reads and fully validates a backup; safe to call off the UI thread (no UI, no writes). */
+    private java.util.Map<String, Object> readBackup(android.net.Uri uri) throws Exception {
         StringBuilder sb = new StringBuilder();
         try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(
                 getContentResolver().openInputStream(uri), "UTF-8"))) {
@@ -640,7 +646,11 @@ public class MainActivity extends Activity {
             throw new Exception("unsupported backup version " + version);
         org.json.JSONObject settings = root.getJSONObject("settings");
         // Validate EVERYTHING first; nothing is written unless the whole file is acceptable.
-        java.util.Map<String, Object> ok = backupValues(settings);
+        return backupValues(settings);
+    }
+
+    /** Commits a validated backup and applies it (UI thread). */
+    private void applyBackup(java.util.Map<String, Object> ok) {
         SharedPreferences.Editor ed = prefs().edit();
         for (java.util.Map.Entry<String, Object> e : ok.entrySet()) {
             Object v = e.getValue();
@@ -652,7 +662,7 @@ public class MainActivity extends Activity {
             }
         }
         ed.commit();
-        L.i("settings restored (" + settings.length() + " keys)");
+        L.i("settings restored (" + ok.size() + " keys)");
         applyPrefs(this);
         Blocklist.loadRules(this);
         Resolver.clearCache();
@@ -1011,7 +1021,18 @@ public class MainActivity extends Activity {
             if (res != RESULT_OK || data == null || data.getData() == null) return;
             try {
                 if (req == REQ_BACKUP) { backup(data.getData()); toast("Settings backed up"); }
-                else { restore(data.getData()); toast("Settings restored"); }
+                else {
+                    // Reading/parsing a (possibly slow, up to 2 MB) file happens off the UI thread.
+                    android.net.Uri uri = data.getData();
+                    background(() -> {
+                        try {
+                            java.util.Map<String, Object> ok = readBackup(uri);
+                            runOnUiThread(() -> { applyBackup(ok); toast("Settings restored"); });
+                        } catch (Exception e) {
+                            runOnUiThread(() -> toast("Restore failed: " + e.getMessage()));
+                        }
+                    });
+                }
             } catch (Exception e) {
                 toast((req == REQ_BACKUP ? "Backup" : "Restore") + " failed: " + e.getMessage());
             }
@@ -1034,7 +1055,9 @@ public class MainActivity extends Activity {
         powerLabel.setText(on ? "Protected" : "Not protected");
         powerLabel.setTextColor(on ? GREEN : TEXT);
         String eco = Power.reason();
-        status.setText(BlockerService.thermalPaused ? "Paused while the phone cools down"
+        status.setText(on && BlockerService.privateDnsBypass
+                ? "⚠ Private DNS is on, so lookups skip VantaDNS. Tap here and set Private DNS to Off."
+                : BlockerService.thermalPaused ? "Paused while the phone cools down"
                 : on ? (BlockerService.smartCount > 0 ? "Ads & trackers blocked in " + BlockerService.smartCount + " ad-heavy apps" : "Ads, trackers & threats blocked in every app") + (eco != null ? "  \u2022  eco (" + eco + ")" : "")
                 : "Tap the button to start");
 

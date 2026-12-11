@@ -84,7 +84,8 @@ public class BlockerService extends VpnService implements Runnable, Power.Listen
     static final AtomicLong blocked = new AtomicLong(), total = new AtomicLong();
 
     private volatile ParcelFileDescriptor tun;
-    private volatile boolean stopRequested, restartRequested;
+    private volatile boolean stopRequested, restartRequested, pendingStart;
+    private volatile int lastStartId;
     private volatile long lastFlush;
     private Thread loop;
     private ExecutorService pool;
@@ -95,15 +96,22 @@ public class BlockerService extends VpnService implements Runnable, Power.Listen
     @Override
     public synchronized int onStartCommand(Intent intent, int flags, int startId) {
         String action = intent == null ? null : intent.getAction();
+        lastStartId = startId;
         if (ACTION_STOP.equals(action)) {
+            pendingStart = false;
             requestStop();
-            stopSelf();
+            stopSelfResult(startId);
             return START_NOT_STICKY;
         }
+        boolean wasStopping = stopRequested;
         stopRequested = false;
         if (loop == null) {
             loop = new Thread(this, "vanta-tun");
             loop.start();
+        } else if (wasStopping) {
+            // A start arrived while the previous loop is still shutting down: start a fresh loop
+            // as soon as it has exited, instead of silently losing this start.
+            pendingStart = true;
         } else if (ACTION_RESTART.equals(action)) {
             restartRequested = true; // the loop rebuilds the tunnel with the new settings
             wake();
@@ -162,6 +170,41 @@ public class BlockerService extends VpnService implements Runnable, Power.Listen
         if (strictProxy != null) strictProxy.close();
         strictProxy = null;
         new java.io.File(getFilesDir(), "tunnel.yml").delete(); // drop the session credentials
+    }
+
+    /** Leak alerts name a domain and app: don't leave them in the shade after protection stops. */
+    private void cancelLeakAlerts() {
+        try {
+            NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+            if (nm == null) return;
+            for (android.service.notification.StatusBarNotification sb : nm.getActiveNotifications()) {
+                int id = sb.getId();
+                if (id >= NOTE_TUNNEL && id < NOTE_TUNNEL + 1000) nm.cancel(id);
+            }
+        } catch (RuntimeException ignored) {
+        }
+    }
+
+    /**
+     * Android "Private DNS" set to a hostname (strict DoT) sends lookups straight to that provider,
+     * around the VPN's DNS, so VantaDNS cannot filter them. Detected so the UI can warn.
+     */
+    static volatile boolean privateDnsBypass;
+
+    static boolean detectPrivateDns(android.content.Context ctx) {
+        try {
+            String mode = android.provider.Settings.Global.getString(ctx.getContentResolver(), "private_dns_mode");
+            if ("hostname".equals(mode)) return true;
+            if (Build.VERSION.SDK_INT >= 28) {
+                ConnectivityManager cm = ctx.getSystemService(ConnectivityManager.class);
+                if (cm != null) for (android.net.Network n : cm.getAllNetworks()) {
+                    android.net.LinkProperties lp = cm.getLinkProperties(n);
+                    if (lp != null && lp.isPrivateDnsActive() && lp.getPrivateDnsServerName() != null) return true;
+                }
+            }
+        } catch (RuntimeException ignored) {
+        }
+        return false;
     }
 
     /** Wipes every in-memory structure that holds domain names, so nothing lingers after stop. */
@@ -264,6 +307,8 @@ public class BlockerService extends VpnService implements Runnable, Power.Listen
                 if (t == null) t = establish();
                 if (t == null) break;
                 strictActive = strictNow;
+                privateDnsBypass = detectPrivateDns(this);
+                if (privateDnsBypass) L.w("Private DNS (hostname) is on: lookups bypass the filter");
                 tun = t;
                 running = true;
                 VantaWidget.refresh(this);
@@ -302,12 +347,22 @@ public class BlockerService extends VpnService implements Runnable, Power.Listen
             closeQuietly(wakeRead);
             closeQuietly(wakeWrite);
             try { unregisterReceiver(packageAdded); } catch (Exception ignored) { }
+            cancelLeakAlerts();
             clearMemory();
             Stats.flush(this);
             VantaWidget.refresh(this);
             L.i("service stopped");
-            synchronized (this) { loop = null; }
-            if (stopRequested) stopSelf();
+            synchronized (this) {
+                loop = null;
+                if (pendingStart) {
+                    pendingStart = false;
+                    stopRequested = false;
+                    loop = new Thread(this, "vanta-tun");
+                    loop.start();
+                } else if (stopRequested) {
+                    stopSelfResult(lastStartId); // only if no newer start arrived meanwhile
+                }
+            }
         }
     }
 
@@ -423,7 +478,7 @@ public class BlockerService extends VpnService implements Runnable, Power.Listen
                 QueryLog.add(name, false);
                 L.d("resolved: " + name);
             }
-            write(out, p, ihl, r);
+            write(out, p, ihl, Dns.fitUdp(q, r)); // TC if bigger than the client accepts
         });
     }
 

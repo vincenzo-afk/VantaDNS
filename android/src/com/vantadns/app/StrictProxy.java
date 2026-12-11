@@ -42,7 +42,10 @@ final class StrictProxy {
     private static final int CMD_CONNECT = 1, CMD_FWD_UDP = 5;
     private static final int HANDSHAKE_TIMEOUT_MS = 5_000;
     private static final int HELLO_TIMEOUT_MS = 3_000;
-    private static final int IDLE_TIMEOUT_MS = 30 * 60 * 1000;
+    /** Idle limits: shorter ones free relay slots so many idle sockets can't starve the apps. */
+    private static final int IDLE_TIMEOUT_MS = 10 * 60 * 1000, UDP_IDLE_MS = 60 * 1000, DNS_IDLE_MS = 30 * 1000;
+    /** Non-web ports: how long to wait for the app's first bytes before assuming a server-first protocol. */
+    private static final int FIRST_BYTES_WAIT_MS = 400;
 
     private final ServerSocket server;
     private final ExecutorService pool = new ThreadPoolExecutor(0, 256, 30, TimeUnit.SECONDS,
@@ -109,7 +112,7 @@ final class StrictProxy {
             InetAddress addr = readAddr(in);
             int port = in.readUnsignedShort();
             if (cmd == CMD_CONNECT) connect(c, in, out, addr, port);
-            else if (cmd == CMD_FWD_UDP) { reply(out, 0); c.setSoTimeout(IDLE_TIMEOUT_MS); udp(c, in, out); }
+            else if (cmd == CMD_FWD_UDP) { reply(out, 0); c.setSoTimeout(UDP_IDLE_MS); udp(c, in, out); }
             else reply(out, 7);
         } catch (Exception ignored) {
         } finally {
@@ -142,23 +145,37 @@ final class StrictProxy {
             throws IOException {
         String ip = addr.getHostAddress();
         if (port == 853) { refuse(out, "DoT to " + ip, null); return; }
-        if (port == 53) { reply(out, 0); c.setSoTimeout(IDLE_TIMEOUT_MS); tcpDns(in, out); return; }
+        if (port == 53) { reply(out, 0); c.setSoTimeout(DNS_IDLE_MS); tcpDns(in, out); return; }
         String byIp = IpMap.check(ip);
         if (byIp != null) { refuse(out, "ip " + ip + " (" + byIp + ")", byIp); return; }
         reply(out, 0);
 
-        byte[] first = new byte[0];
-        if (port == 443 || port == 8443) {
-            first = readClientHello(c, in);
+        // Every TCP port is inspected: TLS anywhere gets the SNI policy, plain HTTP the Host
+        // header. Web ports must start with a ClientHello; on other ports a protocol where the
+        // server speaks first (no client bytes within 400 ms) is relayed after the IP check.
+        boolean web = port == 443 || port == 8443;
+        byte[] first = readFirst(c, in, web ? HELLO_TIMEOUT_MS : FIRST_BYTES_WAIT_MS);
+        if (first.length == 0) {
+            if (web) { Diag.noSniRefused.incrementAndGet(); count("no tls hello to " + ip, null); return; }
+        } else {
             boolean[] ech = new boolean[1];
             String sni = Sni.inspect(first, first.length, ech);
             if (Sni.isName(sni)) {
                 // With ECH only the outer (public) name is visible; it is what gets checked.
                 (ech[0] ? Diag.echOffered : Diag.sniVisible).incrementAndGet();
-                String why = BlockerService.isBypassHost(sni) ? "doh-provider" : Blocklist.why(sni);
+                String why = Resolver.bypassGuard && BlockerService.isBypassHost(sni) ? "doh-provider" : Blocklist.why(sni);
                 if (why != null) { count("sni " + sni + " (" + why + ")", sni); return; }
                 L.d("sni allowed: " + sni);
-            } else if (!Sni.NOT_TLS.equals(sni)) {
+            } else if (Sni.NOT_TLS.equals(sni)) {
+                String host = Sni.httpHost(first, first.length);
+                if (host != null) {
+                    String why = Blocklist.why(host);
+                    if (why != null) { count("http " + host + " (" + why + ")", host); return; }
+                } else if (web) {
+                    count("non-tls traffic on port " + port + " to " + ip, null); // can't be checked
+                    return;
+                }
+            } else {
                 // TLS we could not read a host name from: fail closed in Ad-Strict.
                 Diag.noSniRefused.incrementAndGet();
                 count("tls without readable sni to " + ip, null);
@@ -184,15 +201,22 @@ final class StrictProxy {
      * Reads until the TLS ClientHello is complete (it may arrive in several TCP segments and TLS
      * records), the stream is shown not to be TLS, or the timeout/size cap is hit.
      */
-    private static byte[] readClientHello(Socket c, InputStream in) throws IOException {
+    private static byte[] readFirst(Socket c, InputStream in, int firstWaitMs) throws IOException {
         byte[] buf = new byte[Sni.MAX_HELLO];
         int len = 0;
-        long deadline = System.currentTimeMillis() + HELLO_TIMEOUT_MS;
+        long start = System.currentTimeMillis();
+        long deadline = start + HELLO_TIMEOUT_MS;
         try {
             while (len < buf.length) {
-                String state = Sni.inspect(buf, len);
-                if (len > 0 && !Sni.NEED_MORE.equals(state)) break;
-                int left = (int) (deadline - System.currentTimeMillis());
+                if (len > 0) {
+                    String state = Sni.inspect(buf, len);
+                    // Plain HTTP: keep reading until the request headers are complete (max 8 KB).
+                    boolean httpPending = Sni.NOT_TLS.equals(state) && Sni.looksLikeHttp(buf, len)
+                            && !Sni.headersComplete(buf, len) && len < 8192;
+                    if (!Sni.NEED_MORE.equals(state) && !httpPending) break;
+                }
+                long limit = len == 0 ? Math.min(deadline, start + firstWaitMs) : deadline;
+                int left = (int) (limit - System.currentTimeMillis());
                 if (left <= 0) break;
                 c.setSoTimeout(left);
                 int n = in.read(buf, len, buf.length - len);
@@ -227,7 +251,7 @@ final class StrictProxy {
      */
     private void udp(Socket c, DataInputStream in, OutputStream out) throws IOException {
         try (DatagramSocket up = new DatagramSocket()) {
-            up.setSoTimeout(IDLE_TIMEOUT_MS);
+            up.setSoTimeout(UDP_IDLE_MS);
             Thread back = new Thread(() -> {
                 byte[] b = new byte[65535];
                 try {
@@ -256,7 +280,7 @@ final class StrictProxy {
                     if (r != null) writeFrame(out, dst, port, r, r.length);
                     continue;
                 }
-                if (port == 853 || port == 443) {
+                if (port == 853 || port == 443 || isQuicHandshake(data, datlen)) {
                     L.d("udp " + port + " dropped (DoQ/QUIC): app falls back to inspectable TCP");
                     continue;
                 }
@@ -266,6 +290,17 @@ final class StrictProxy {
             }
         } catch (IOException ignored) {
         }
+    }
+
+    /**
+     * QUIC long-header packet (handshake) on any port: header form + fixed bit set (0b11......)
+     * and a known QUIC version. Media protocols such as RTP (0b10......) or STUN don't match.
+     */
+    static boolean isQuicHandshake(byte[] d, int len) {
+        if (len < 5 || (d[0] & 0xc0) != 0xc0) return false;
+        int v = ((d[1] & 0xff) << 24) | ((d[2] & 0xff) << 16) | ((d[3] & 0xff) << 8) | (d[4] & 0xff);
+        return v == 0x00000001 || v == 0x6b3343cf || (v & 0xffffff00) == 0xff000000   // v1, v2, IETF drafts
+                || (v & 0xffff0000) == 0x51300000;                                      // Google QUIC "Q0xx"
     }
 
     private static void writeFrame(OutputStream out, InetAddress src, int port, byte[] data, int len)

@@ -30,6 +30,7 @@ public final class SecurityTests {
         trackerPacks();
         answerGuard();
         ech();
+        auditFixes();
         fuzz();
         System.out.println("ALL SECURITY TESTS PASSED (" + passed + " checks)");
     }
@@ -446,6 +447,59 @@ public final class SecurityTests {
         check((nd[3] & 0x0f) == 0 && Dns.addresses(nd).isEmpty(), "ECH hint withheld with an empty NOERROR answer");
     }
 
+    /** Regression tests for the independent security audit's findings (v3.6). */
+    private static void auditFixes() {
+        // M4: the bundled allowlist only overrides generic blocklists, never packs / mobile ads.
+        Blocklist.setListsForTest(new String[]{"ads.graph.facebook.com"}, new String[]{"graph.facebook.com", "fpjs.io"});
+        check(Blocklist.why("ads.graph.facebook.com") == null, "bundled allow overrides a generic blocklist entry");
+        check(Trackers.FINGERPRINTING.equals(Blocklist.why("api.fpjs.io")), "bundled allow does not cancel a tracker pack");
+        check("mobile-ads".equals(Blocklist.why("ads.applovin.com")) || Blocklist.why("ads.applovin.com") != null,
+                "mobile-ads still blocked");
+        Blocklist.setListsForTest(new String[0], new String[0]);
+
+        // L8: more private ranges for the rebinding guard
+        check(AnswerGuard.isPrivate("100.64.1.2"), "carrier-grade NAT 100.64/10 is private");
+        check(!AnswerGuard.isPrivate("100.128.0.1"), "100.128.x is public");
+        check(AnswerGuard.isPrivate("0.1.2.3"), "0.x.x.x (not 0.0.0.0) treated as private");
+        check(!AnswerGuard.isPrivate("0.0.0.0"), "0.0.0.0 (filtering-resolver block answer) allowed");
+        check(AnswerGuard.isPrivate("64:ff9b::c0a8:101"), "NAT64-wrapped 192.168.1.1 refused");
+        check(!AnswerGuard.isPrivate("64:ff9b::808:808"), "NAT64-wrapped public 8.8.8.8 allowed");
+        check(AnswerGuard.isPrivate("::c0a8:101"), "IPv4-compatible private address refused");
+        check(AnswerGuard.isLocalName("my-pc.tail1234.ts.net"), "Tailscale names may use 100.64 addresses");
+
+        // M1: HTTP Host header extraction for plain-HTTP inspection in Ad-Strict
+        byte[] http = "GET /ad.js HTTP/1.1\r\nUser-Agent: x\r\nHOST: Ads.Example.com:8080\r\n\r\n".getBytes(StandardCharsets.US_ASCII);
+        check("ads.example.com".equals(Sni.httpHost(http, http.length)), "HTTP Host header parsed (case, port)");
+        byte[] ipHost = "GET / HTTP/1.1\r\nHost: 1.2.3.4\r\n\r\n".getBytes(StandardCharsets.US_ASCII);
+        check(Sni.httpHost(ipHost, ipHost.length) == null, "IP-literal Host left to the IP map");
+        byte[] bad = "GET / HTTP/1.1\r\nHost: evil<x>.com\r\n\r\n".getBytes(StandardCharsets.US_ASCII);
+        check(Sni.httpHost(bad, bad.length) == null, "malformed Host rejected");
+        byte[] ssh = "SSH-2.0-OpenSSH\r\n".getBytes(StandardCharsets.US_ASCII);
+        check(!Sni.looksLikeHttp(ssh, ssh.length) && Sni.httpHost(ssh, ssh.length) == null, "non-HTTP protocols ignored");
+        check(Sni.looksLikeHttp("GE".getBytes(StandardCharsets.US_ASCII), 2), "partial request line still treated as HTTP");
+        check(Sni.headersComplete(http, http.length) && !Sni.headersComplete(http, http.length - 2), "end of headers detected");
+
+        // M2: QUIC handshakes recognised on any port; RTP/STUN media untouched
+        check(StrictProxy.isQuicHandshake(new byte[]{(byte) 0xc3, 0, 0, 0, 1, 8}, 6), "QUIC v1 long header detected");
+        check(StrictProxy.isQuicHandshake(new byte[]{(byte) 0xd0, 0x6b, 0x33, 0x43, (byte) 0xcf}, 5), "QUIC v2 detected");
+        check(!StrictProxy.isQuicHandshake(new byte[]{(byte) 0x80, 0x60, 0, 1, 0, 0}, 6), "RTP (voice/video) not mistaken for QUIC");
+        check(!StrictProxy.isQuicHandshake(new byte[]{0x00, 0x01, 0, 0, 0x21, 0x12}, 6), "STUN not mistaken for QUIC");
+
+        // L2: oversized UDP answers are truncated (TC) to what the client accepts
+        byte[] q = query(9, "big.example.com", 16, null, 0);
+        byte[] huge = Arrays.copyOf(response(q, 0, 0), 700);
+        byte[] fit = Dns.fitUdp(q, huge);
+        check(fit.length <= 512 && (fit[2] & 0x02) != 0 && fit[0] == q[0] && fit[1] == q[1], "oversized answer truncated with TC");
+        byte[] edns = query(9, "big.example.com", 16, new byte[]{0, 0, 41, 0x10, 0, 0, 0, 0, 0, 0, 0}, 1); // 4096 bytes
+        check(Dns.udpLimit(edns) == 4096 && Dns.fitUdp(edns, huge) == huge, "EDNS buffer size respected");
+        byte[] small = response(q, 0, 0);
+        check(Dns.fitUdp(q, small) == small, "small answers untouched");
+
+        // L5 / L6
+        check(!BackupValidator.BOOL_KEYS.contains("vpn_disclosed"), "backups cannot skip the VPN disclosure");
+        check(AppUpdater.RELEASE_CERT_SHA256.length() == 64, "release certificate pinned");
+    }
+
     /** Malformed-input fuzzing: parsers must never throw, hang, or return garbage types. */
     private static void fuzz() {
         Random rnd = new Random(42);
@@ -468,6 +522,8 @@ public final class SecurityTests {
                 Dns.readName(p, rnd.nextInt(Math.max(1, p.length)));
                 for (int n = 0; n <= p.length; n += 1 + rnd.nextInt(64)) Sni.inspect(p, n);
                 Sni.inspect(p, p.length);
+                Sni.httpHost(p, p.length); Sni.headersComplete(p, p.length); Dns.fitUdp(seedQ, p);
+                StrictProxy.isQuicHandshake(p, p.length); Dns.aged(p, 30);
             } catch (Throwable t) {
                 check(false, "parser threw " + t + " on fuzz case " + i);
             }

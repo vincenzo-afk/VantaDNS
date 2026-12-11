@@ -288,6 +288,38 @@ final class Dns {
         return out;
     }
 
+    /**
+     * UDP size the client accepts: its EDNS OPT payload size (RFC 6891), or 512 bytes without
+     * EDNS. Clamped to [512, 4096].
+     */
+    static int udpLimit(byte[] q) {
+        int i = questionEnd(q);
+        if (i < 0 || u16(q, 10) == 0) return 512;
+        int ar = u16(q, 10);
+        for (int k = 0; k < ar; k++) {
+            i = skipName(q, i);
+            if (i < 0 || i + 10 > q.length) return 512;
+            if (u16(q, i) == 41) return Math.max(512, Math.min(4096, u16(q, i + 2)));
+            i += 10 + u16(q, i + 8);
+        }
+        return 512;
+    }
+
+    /**
+     * Reply that fits the client's UDP limit: unchanged if it fits, otherwise header + question
+     * with the TC (truncated) flag and original RCODE, so the client retries over TCP / with EDNS
+     * instead of silently dropping an oversized datagram.
+     */
+    static byte[] fitUdp(byte[] q, byte[] r) {
+        if (r == null || r.length <= udpLimit(q)) return r;
+        int end = questionEnd(r);
+        if (end < 0) return servFail(q);
+        byte[] t = java.util.Arrays.copyOf(r, end);
+        t[2] |= 0x02;                        // TC
+        t[6] = t[7] = t[8] = t[9] = t[10] = t[11] = 0;
+        return t;
+    }
+
     /** SERVFAIL reply: used when an upstream answer is refused as malicious. */
     static byte[] servFail(byte[] q) { return emptyReply(q, 2); }
 

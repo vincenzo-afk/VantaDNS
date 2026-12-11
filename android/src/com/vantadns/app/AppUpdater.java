@@ -485,7 +485,10 @@ final class AppUpdater {
                 for (android.content.pm.Signature s : inst.signatures) mine.add(certSha256(s));
                 for (android.content.pm.Signature s : archive.signatures) theirs.add(certSha256(s));
             }
-            return self.equals(archive.packageName) && !theirs.isEmpty() && mine.equals(theirs);
+            // Same signer as the installed app AND the pinned VantaDNS release certificate, so
+            // even a differently signed install never accepts an update from another key.
+            return self.equals(archive.packageName) && !theirs.isEmpty() && mine.equals(theirs)
+                    && theirs.size() == 1 && theirs.contains(RELEASE_CERT_SHA256);
         } catch (Exception e) {
             return false;
         }
@@ -513,6 +516,9 @@ final class AppUpdater {
     }
 
     /** Asset URLs advertised by release metadata must point at this repository's releases. */
+    /** SHA-256 of the VantaDNS release signing certificate (CN=BHARANI KUMAR, OU=VANTA). */
+    static final String RELEASE_CERT_SHA256 = "5c80b4280d2b993776197fd03ce97be3b804b42bef8485bfd15b0d2095d3d9bc";
+
     static final String ASSET_PREFIX = "https://github.com/vincenzo-afk/VantaDNS/releases/download/";
 
     private static HttpURLConnection openHttps(String startUrl, int readTimeoutMs) throws Exception {

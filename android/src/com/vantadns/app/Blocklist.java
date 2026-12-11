@@ -230,6 +230,15 @@ final class Blocklist {
 
     static int size() { return hashes.length; }
 
+    /** Test hook: installs bundled block/allow lists from plain domain names (no Android assets). */
+    static void setListsForTest(String[] block, String[] allow) {
+        long[] b = new long[block.length], a = new long[allow.length];
+        for (int i = 0; i < block.length; i++) b[i] = hash(block[i], 0);
+        for (int i = 0; i < allow.length; i++) a[i] = hash(allow[i], 0);
+        Arrays.sort(b); Arrays.sort(a);
+        hashes = b; allowed = a;
+    }
+
     // ---- user rules -------------------------------------------------------------------------
 
     static void loadRules(Context ctx) {
@@ -297,7 +306,9 @@ final class Blocklist {
             if (blocked == null && ub.contains(suffix)) blocked = "user rule";
             if (blocked == null) blocked = Trackers.packReason(suffix); // fingerprinting/telemetry/cloaked packs
             long h = hash(domain, i);
-            if (Arrays.binarySearch(allowed, h) >= 0) return null;
+            // The bundled allowlist (content domains apps need) only overrides the generic
+            // blocklists. User block rules, the mobile-ads list and the tracker packs still win.
+            if (Arrays.binarySearch(allowed, h) >= 0 && (blocked == null || "blocklist".equals(blocked))) return null;
             if (blocked == null && Arrays.binarySearch(hashes, h) >= 0) blocked = "blocklist";
         }
         return blocked;

@@ -51,12 +51,15 @@ if [[ -z "${KEYSTORE:-}" ]]; then
   echo "WARNING: debug-signed: this build can NOT be updated by release-signed builds" >&2
 fi
 KS="${KEYSTORE:-$HOME/.android/debug.keystore}"
-SIGN_ARGS=(--ks "$KS" --ks-pass "pass:${KS_PASS:-android}")
+# Passwords via the environment (env:), never on the command line where other processes can read them.
+export KS_PASS="${KS_PASS:-android}"
+SIGN_ARGS=(--ks "$KS" --ks-pass env:KS_PASS)
 if [[ -n "${KEY_ALIAS:-}" ]]; then
   SIGN_ARGS+=(--ks-key-alias "$KEY_ALIAS")
 fi
 if [[ -n "${KEY_PASS:-}" ]]; then
-  SIGN_ARGS+=(--key-pass "pass:$KEY_PASS")
+  export KEY_PASS
+  SIGN_ARGS+=(--key-pass env:KEY_PASS)
 fi
 "$BT/apksigner$BAT" sign "${SIGN_ARGS[@]}" --out build/VantaDNS.apk build/aligned.apk
 ls -la build/VantaDNS.apk

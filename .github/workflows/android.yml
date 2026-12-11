@@ -108,7 +108,21 @@ jobs:
           "$SDK/cmdline-tools/latest/bin/sdkmanager" "build-tools;35.0.0" "platforms;android-35" "ndk;27.2.12479018"
           echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
 
-      - name: Build release-signed APK
+      # Build WITHOUT any signing secrets: the native submodule and build scripts never see them.
+      - name: Build (no secrets; temporary debug signature)
+        run: |
+          mkdir -p "$HOME/.android"
+          keytool -genkeypair -keystore "$HOME/.android/debug.keystore" -storepass android \
+            -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=Android Debug,O=Android,C=US" >/dev/null 2>&1
+          bash android/build.sh
+          test -f android/build/aligned.apk
+
+      - name: Security regression tests (must pass before anything is signed or published)
+        run: bash android/tools/security_tests.sh
+
+      # Only apksigner runs with the secrets; passwords come from the environment, not argv.
+      - name: Sign with the release key
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           KS_PASS: ${{ secrets.KS_PASS }}
@@ -116,28 +130,28 @@ jobs:
           KEY_PASS: ${{ secrets.KEY_PASS }}
         run: |
           if [[ -z "${KEYSTORE_BASE64:-}" ]]; then
-            echo "::error::KEYSTORE_BASE64 is not set on the release environment; refusing to publish."
+            echo "::error::KEYSTORE_BASE64 is not set; refusing to publish."
             exit 1
           fi
           KS="$RUNNER_TEMP/vanta-release.jks"
           trap 'rm -f "$KS"' EXIT
           python -c "import base64, os, sys; open(sys.argv[1], 'wb').write(base64.b64decode(''.join(os.environ['KEYSTORE_BASE64'].split())))" "$KS"
-          export KEYSTORE="$KS"
-          bash android/build.sh
           VER="$(sed -n 's/.*android:versionName="\([^"]*\)".*/\1/p' android/AndroidManifest.xml | head -n1)"
-          cp android/build/VantaDNS.apk "android/build/VantaDNS-${VER}.apk"
+          OUT="android/build/VantaDNS-${VER}.apk"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" sign --ks "$KS" --ks-pass env:KS_PASS \
+            --ks-key-alias "$KEY_ALIAS" --key-pass env:KEY_PASS --out "$OUT" android/build/aligned.apk
+          rm -f "$KS"
+          # The published APK must carry the pinned VantaDNS release certificate.
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$OUT" \
+            | grep -q "SHA-256 digest: 5c80b4280d2b993776197fd03ce97be3b804b42bef8485bfd15b0d2095d3d9bc" \
+            || { echo "::error::APK is not signed with the pinned VantaDNS release certificate"; exit 1; }
           (cd android/build && sha256sum "VantaDNS-${VER}.apk" > "VantaDNS-${VER}.apk.sha256")
 
-      # Runs before publishing and without access to the signing secrets.
-      - name: Security regression tests (must pass before anything is published)
-        run: bash android/tools/security_tests.sh
-
+      # Never replaces assets of an existing release (no --clobber fallback).
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="${GITHUB_REF_NAME}"
-          gh release create "$TAG" android/build/VantaDNS-*.apk android/build/VantaDNS-*.apk.sha256 \
-            --title "VantaDNS ${TAG#app-}" \
-            --notes "Release ${TAG}" || \
-          gh release upload "$TAG" android/build/VantaDNS-*.apk android/build/VantaDNS-*.apk.sha256 --clobber
+          gh release create "$TAG" android/build/VantaDNS-[0-9]*.apk android/build/VantaDNS-[0-9]*.apk.sha256 \
+            --title "VantaDNS ${TAG#app-}" --notes "Release ${TAG}"
