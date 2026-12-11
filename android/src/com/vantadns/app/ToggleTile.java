@@ -24,7 +24,6 @@ public class ToggleTile extends TileService {
             } else {
                 startActivityAndCollapse(i);
             }
-            update(!BlockerService.running);
         } catch (RuntimeException e) {
             L.w("tile toggle failed: " + e.getClass().getSimpleName());
         }

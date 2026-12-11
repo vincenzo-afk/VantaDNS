@@ -35,7 +35,10 @@ import java.util.concurrent.atomic.AtomicLong;
  * real queries, never by a timer.
  */
 public class BlockerService extends VpnService implements Runnable, Power.Listener {
-    static final String ACTION_STOP = "stop", ACTION_RESTART = "restart";
+    static { Resolver.configureHttp(); } // before any HTTP connection is made
+    static final String ACTION_STOP = "stop", ACTION_RESTART = "restart", ACTION_RECHECK = "recheck";
+    /** Android's "Block connections without VPN" (lockdown) was on when the tunnel was built. */
+    static volatile boolean lockdown;
     private static final String DNS4 = "10.111.222.2";
     private static final String[] BYPASS = {"use-application-dns.net", "dns.google", "dns.google.com",
             "cloudflare-dns.com", "one.one.one.one", "dns.quad9.net", "doh.opendns.com", "dns.nextdns.io",
@@ -98,6 +101,17 @@ public class BlockerService extends VpnService implements Runnable, Power.Listen
     @Override
     public synchronized int onStartCommand(Intent intent, int flags, int startId) {
         String action = intent == null ? null : intent.getAction();
+        if (ACTION_RECHECK.equals(action)) {
+            // Sent when the app is opened: re-test settings that can change while we run.
+            if (loop == null || stopRequested) { stopSelfResult(startId); return START_NOT_STICKY; }
+            privateDnsBypass = detectPrivateDns(this);
+            if (Build.VERSION.SDK_INT >= 29 && isLockdownEnabled() != lockdown) {
+                L.i("VPN lockdown changed: rebuilding the tunnel");
+                restartRequested = true;
+                wake();
+            }
+            return START_STICKY;
+        }
         lastStartId = startId;
         if (ACTION_STOP.equals(action)) {
             pendingStart = false;
@@ -274,7 +288,7 @@ public class BlockerService extends VpnService implements Runnable, Power.Listen
         // With Android's "Block connections without VPN" (lockdown), every app outside the VPN
         // has NO internet, so Smart mode's per-app scoping would cut off all other apps. In that
         // case cover every app instead.
-        smartLockdown = Build.VERSION.SDK_INT >= 29 && isLockdownEnabled();
+        smartLockdown = lockdown;
         if (SmartApps.enabled(this) && !smartLockdown) {
             // Smart battery mode: only ad-heavy apps use the VPN; every other app's DNS goes
             // straight to the network, so VantaDNS sleeps while they are in use.
@@ -286,9 +300,11 @@ public class BlockerService extends VpnService implements Runnable, Power.Listen
         }
         if (smartCount == 0) {
             // Our own encrypted upstream traffic must not loop back into the tunnel.
-            b.addDisallowedApplication(getPackageName());
-            for (String pkg : bypass) {
-                try { b.addDisallowedApplication(pkg); } catch (Exception ignored) { }
+            b.addDisallowedApplication(getPackageName()); // the VPN owner is exempt from lockdown
+            if (!lockdown) {
+                for (String pkg : bypass) {
+                    try { b.addDisallowedApplication(pkg); } catch (Exception ignored) { }
+                }
             }
         }
         if (getSharedPreferences("vanta", 0).getBoolean("capture", true)) {
@@ -328,7 +344,11 @@ public class BlockerService extends VpnService implements Runnable, Power.Listen
             byte[] buf = new byte[32767];
             while (!stopRequested) {
                 if (thermalPaused) { waitWhilePaused(); continue; }
-                strictNow = strictWanted();
+                // With lockdown ("Block connections without VPN"), every app outside the VPN loses
+                // internet, so per-app scoping (Ad-Strict, Smart mode, skipped apps) would cut
+                // other apps off. Cover all apps instead.
+                lockdown = Build.VERSION.SDK_INT >= 29 && isLockdownEnabled();
+                strictNow = strictWanted() && !lockdown;
                 ParcelFileDescriptor t = null;
                 if (strictNow) {
                     try {
@@ -728,6 +748,7 @@ public class BlockerService extends VpnService implements Runnable, Power.Listen
     }
 
     private void requestStop() {
+        pendingStart = false; // a stop always wins over an earlier queued start
         stopRequested = true;
         synchronized (this) { notifyAll(); }
         wake();

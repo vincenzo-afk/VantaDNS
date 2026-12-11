@@ -19,7 +19,9 @@ public class ToggleActivity extends Activity {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         try {
-            boolean on = BlockerService.running;
+            // "On" means the user wants protection, even while it is paused (phone too hot) or
+            // the tunnel is being rebuilt; reading only "running" made Off impossible then.
+            boolean on = BlockerService.running || BlockerService.thermalPaused;
             boolean disclosed = getSharedPreferences("vanta", 0).getBoolean("vpn_disclosed", false);
             if (!on && (!disclosed || VpnService.prepare(this) != null)) {
                 // First use: the VPN disclosure and Android's consent dialog live in the app.

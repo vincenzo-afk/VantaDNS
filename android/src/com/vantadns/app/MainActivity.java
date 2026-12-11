@@ -31,6 +31,7 @@ import java.util.Set;
 import java.util.TreeMap;
 
 public class MainActivity extends Activity {
+    static { Resolver.configureHttp(); } // before any HTTP connection is made
     private static final String REPO_URL = "https://github.com/vincenzo-afk/VantaDNS";
     private static final int BG = Color.parseColor("#08090A"), CARD = Color.parseColor("#111214"),
             CARD2 = Color.parseColor("#1A1C1F"), GREEN = Color.parseColor("#FFFFFF"),
@@ -1156,6 +1157,11 @@ public class MainActivity extends Activity {
         ui.post(tick);
         AppUpdater.checkOnLaunch(this);
         ui.postDelayed(this::maybeAskEco, 900);
+        // Re-test settings that can change while protection runs (VPN lockdown, Private DNS).
+        if (BlockerService.running) {
+            try { startService(new Intent(this, BlockerService.class).setAction(BlockerService.ACTION_RECHECK)); }
+            catch (RuntimeException ignored) { }
+        }
     }
 
     private AlertDialog ecoDialog;
