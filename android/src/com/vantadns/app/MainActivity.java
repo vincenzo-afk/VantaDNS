@@ -73,6 +73,7 @@ public class MainActivity extends Activity {
         Trackers.fingerprinting = bool(sp, "fp_block", true);
         Trackers.telemetry = bool(sp, "tele_block", true);
         Trackers.firstParty = bool(sp, "fpt_block", true);
+        Trackers.youtubeAds = bool(sp, "yt_block", true);
         AnswerGuard.enabled = bool(sp, "rebind", true);
         Diag.hideEchStrict = bool(sp, "ech_strip", true);
         Resolver.singleUpstream = bool(sp, "single_dns", false);
@@ -390,6 +391,11 @@ public class MainActivity extends Activity {
         c.addView(switchRow("Block telemetry", "tele_block", true,
                 "Usage, analytics and crash-reporting SDKs inside apps (Amplitude, Mixpanel, Bugsnag, "
                         + "Crashlytics...) and phone-maker telemetry (Xiaomi, OPPO, Huawei...).", clearAndRestart()));
+        c.addView(switchRow("Extra YouTube ad blocking", "yt_block", true,
+                "Blocks YouTube's ad-measurement and video-ad SDK servers. Thumbnails, feed and videos "
+                        + "keep working; watch history may update less reliably. Some YouTube video ads "
+                        + "come from the same servers as the videos and can't be blocked by DNS.",
+                clearAndRestart()));
         c.addView(switchRow("Detect first-party trackers", "fpt_block", true,
                 "Catches trackers disguised as part of the site itself: collection subdomains like "
                         + "smetrics.brand.com and known trackers hiding behind a site's own name (CNAME).",

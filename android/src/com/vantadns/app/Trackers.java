@@ -22,9 +22,10 @@ import java.util.Set;
  */
 final class Trackers {
     static final String FINGERPRINTING = "fingerprinting", SESSION_REPLAY = "session replay",
-            TELEMETRY = "telemetry", CLOAKED = "cloaked tracker", FIRST_PARTY = "first-party tracker";
+            TELEMETRY = "telemetry", CLOAKED = "cloaked tracker", FIRST_PARTY = "first-party tracker",
+            YOUTUBE_ADS = "youtube ads";
 
-    static volatile boolean fingerprinting = true, telemetry = true, firstParty = true;
+    static volatile boolean fingerprinting = true, telemetry = true, firstParty = true, youtubeAds = true;
 
     /** suffix -> {category, company} */
     private static final Map<String, String[]> PACK = new HashMap<>();
@@ -78,6 +79,10 @@ final class Trackers {
         add(TELEMETRY, "Samsung", "samsungads.com");
         add(TELEMETRY, "Huawei", "metrics.data.hicloud.com", "metrics1.data.hicloud.com",
                 "metrics2.data.hicloud.com", "logservice.hicloud.com", "logservice1.hicloud.com");
+        // --- YouTube ad delivery/measurement (not content: thumbnails, feed and video stay allowed) ---
+        // s.youtube.com / video-stats: ad-impression and playback stats; imasdk: Google's video-ad SDK.
+        // Side effect: watch history / "continue watching" may update less reliably.
+        add(YOUTUBE_ADS, "Google", "s.youtube.com", "video-stats.l.google.com", "imasdk.googleapis.com");
         // --- cloaked (CNAME) first-party tracking services ---
         add(CLOAKED, "Adobe", "omtrdc.net", "2o7.net", "edge.adobedc.net");
         add(CLOAKED, "Eulerian", "eulerian.net");
@@ -106,6 +111,7 @@ final class Trackers {
         switch (e[0]) {
             case FINGERPRINTING: case SESSION_REPLAY: return fingerprinting ? e[0] : null;
             case TELEMETRY: return telemetry ? e[0] : null;
+            case YOUTUBE_ADS: return youtubeAds ? e[0] : null;
             default: return e[0]; // cloaked trackers: always (CNAME uncloaking can be turned off separately)
         }
     }

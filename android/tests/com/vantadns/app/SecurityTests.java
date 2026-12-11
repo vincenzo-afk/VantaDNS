@@ -495,6 +495,20 @@ public final class SecurityTests {
         byte[] small = response(q, 0, 0);
         check(Dns.fitUdp(q, small) == small, "small answers untouched");
 
+        // YouTube ad pack: ad measurement/SDK blocked; thumbnails, feed and video never.
+        Blocklist.setListsForTest(new String[0], new String[]{"s.youtube.com", "video-stats.l.google.com", "ytimg.com", "ggpht.com"});
+        Trackers.youtubeAds = true;
+        check(Trackers.YOUTUBE_ADS.equals(Blocklist.why("s.youtube.com")), "s.youtube.com blocked despite bundled allow");
+        check(Trackers.YOUTUBE_ADS.equals(Blocklist.why("video-stats.l.google.com")), "video-stats blocked");
+        check(Trackers.YOUTUBE_ADS.equals(Blocklist.why("imasdk.googleapis.com")), "IMA video-ad SDK blocked");
+        for (String d : new String[]{"i.ytimg.com", "yt3.ggpht.com", "www.youtube.com", "youtubei.googleapis.com",
+                "rr1---sn-ci5gup-qxae.googlevideo.com", "m.youtube.com"})
+            check(Blocklist.why(d) == null, "YouTube content not blocked: " + d);
+        Trackers.youtubeAds = false;
+        check(Blocklist.why("s.youtube.com") == null, "YouTube ad pack can be switched off");
+        Trackers.youtubeAds = true;
+        Blocklist.setListsForTest(new String[0], new String[0]);
+
         // L5 / L6
         check(!BackupValidator.BOOL_KEYS.contains("vpn_disclosed"), "backups cannot skip the VPN disclosure");
         check(AppUpdater.RELEASE_CERT_SHA256.length() == 64, "release certificate pinned");
