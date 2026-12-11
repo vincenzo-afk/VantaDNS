@@ -20,7 +20,12 @@ public class BootReceiver extends BroadcastReceiver {
         DigestJob.schedule(ctx);
         boolean wanted = ctx.getSharedPreferences("vanta", 0).getBoolean("on", false);
         if (wanted && VpnService.prepare(ctx) == null)
-            ctx.startService(new Intent(ctx, BlockerService.class));
+            try {
+                ctx.startService(new Intent(ctx, BlockerService.class));
+            } catch (IllegalStateException e) {
+                // Background start refused (Android 12+ outside the boot exemption): never crash.
+                L.w("background start refused; open VantaDNS or enable Always-on VPN");
+            }
         L.i("receiver " + intent.getAction() + ": protection wanted=" + wanted);
     }
 }

@@ -1060,6 +1060,9 @@ public class MainActivity extends Activity {
         status.setText(on && BlockerService.privateDnsBypass
                 ? "⚠ Private DNS is on, so lookups skip VantaDNS. Tap here and set Private DNS to Off."
                 : BlockerService.thermalPaused ? "Paused while the phone cools down"
+                : on && BlockerService.strictActive
+                        ? "Ad-Strict is on: ONLY your " + prefs().getStringSet("strictApps", new HashSet<>()).size()
+                        + " chosen app(s) are filtered. Other apps (YouTube, browsers...) are not. Change it in Shield."
                 : on ? (BlockerService.smartCount > 0 ? "Ads & trackers blocked in " + BlockerService.smartCount + " ad-heavy apps" : "Ads, trackers & threats blocked in every app") + (eco != null ? "  \u2022  eco (" + eco + ")" : "")
                 : "Tap the button to start");
 

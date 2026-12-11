@@ -330,7 +330,7 @@ final class AppUpdater {
             PendingIntent open = PendingIntent.getActivity(ctx, 0,
                     new Intent(ctx, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
             Notification note = new Notification.Builder(ctx, "updates_required")
-                    .setSmallIcon(R.drawable.ic_stat)
+                    .setSmallIcon(R.drawable.ic_mark)
                     .setContentTitle("Update required: VantaDNS v" + info.version)
                     .setContentText("Tap to install the latest version.")
                     .setContentIntent(open)

@@ -578,14 +578,14 @@ public class BlockerService extends VpnService implements Runnable, Power.Listen
         String base = TunnelDetector.baseDomain(name);
         // Lock screen / notification listeners only see this generic version.
         Notification publicNote = new Notification.Builder(this, CHANNEL)
-                .setSmallIcon(R.drawable.ic_stat)
+                .setSmallIcon(R.drawable.ic_mark)
                 .setContentTitle("VantaDNS detected unusual DNS activity")
                 .setContentText("Unlock to see details.")
                 .build();
         Notification n = new Notification.Builder(this, CHANNEL)
                 .setVisibility(Notification.VISIBILITY_PRIVATE)
                 .setPublicVersion(publicNote)
-                .setSmallIcon(R.drawable.ic_stat)
+                .setSmallIcon(R.drawable.ic_mark)
                 .setContentTitle("Possible DNS data leak: " + base)
                 .setContentText((app != null ? app + ": " : "") + reason)
                 .setStyle(new Notification.BigTextStyle().bigText((app != null ? "App: " + app + "\n" : "")
@@ -623,7 +623,7 @@ public class BlockerService extends VpnService implements Runnable, Power.Listen
         if (nm == null) return;
         if (!hot) { nm.cancel(NOTE_HOT); return; }
         Notification n = new Notification.Builder(this, CHANNEL)
-                .setSmallIcon(R.drawable.ic_stat)
+                .setSmallIcon(R.drawable.ic_mark)
                 .setContentTitle("VantaDNS paused: phone is very hot")
                 .setContentText("Protection resumes automatically once it cools down.")
                 .setOngoing(true)

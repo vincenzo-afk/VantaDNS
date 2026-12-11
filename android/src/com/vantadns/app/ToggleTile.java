@@ -10,19 +10,24 @@ public class ToggleTile extends TileService {
     @Override
     public void onStartListening() { update(BlockerService.running); }
 
+    /**
+     * Toggles through ToggleActivity: a tile can't start services from the background on
+     * Android 12+ (the old direct startService crashed the app).
+     */
     @Override
     public void onClick() {
-        boolean on = BlockerService.running;
-        if (!on && VpnService.prepare(this) != null) {
-            // VPN consent has to be granted from the app once.
-            startActivityAndCollapse(new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-            return;
+        Intent i = new Intent(this, ToggleActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= 34) {
+                startActivityAndCollapse(android.app.PendingIntent.getActivity(this, 0, i,
+                        android.app.PendingIntent.FLAG_IMMUTABLE));
+            } else {
+                startActivityAndCollapse(i);
+            }
+            update(!BlockerService.running);
+        } catch (RuntimeException e) {
+            L.w("tile toggle failed: " + e.getClass().getSimpleName());
         }
-        getSharedPreferences("vanta", 0).edit().putBoolean("on", !on).apply();
-        Intent i = new Intent(this, BlockerService.class);
-        if (on) i.setAction(BlockerService.ACTION_STOP);
-        startService(i);
-        update(!on);
     }
 
     private void update(boolean on) {

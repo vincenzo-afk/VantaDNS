@@ -62,7 +62,7 @@ public class DigestJob extends JobService {
                 PendingIntent.FLAG_IMMUTABLE);
         String saved = Stats.formatBytes(n * Stats.AVG_BLOCKED_BYTES);
         Notification note = new Notification.Builder(ctx, CHANNEL)
-                .setSmallIcon(R.drawable.ic_stat)
+                .setSmallIcon(R.drawable.ic_mark)
                 .setContentTitle(String.format("You blocked %,d ads & trackers this week", n))
                 .setContentText(top.length() > 0 ? top.toString() : "~" + saved + " of ad traffic skipped")
                 .setStyle(new Notification.BigTextStyle().bigText(

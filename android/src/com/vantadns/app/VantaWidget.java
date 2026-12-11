@@ -20,23 +20,13 @@ public class VantaWidget extends AppWidgetProvider {
     @Override
     public void onReceive(Context ctx, Intent intent) {
         super.onReceive(ctx, intent);
-        if (ACTION_TOGGLE.equals(intent.getAction())) toggle(ctx);
+        // Widgets drawn by older versions still send this broadcast. Starting services or
+        // activities from it is not allowed on modern Android, so just redraw the widget: its
+        // button then opens ToggleActivity, which can.
+        if (ACTION_TOGGLE.equals(intent.getAction())) refresh(ctx);
     }
 
     /** Shared by the widget; turning on needs disclosure consent and one-time VPN consent from the app. */
-    static void toggle(Context ctx) {
-        boolean on = BlockerService.running;
-        boolean disclosed = ctx.getSharedPreferences("vanta", 0).getBoolean("vpn_disclosed", false);
-        if (!on && (!disclosed || VpnService.prepare(ctx) != null)) {
-            ctx.startActivity(new Intent(ctx, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-            return;
-        }
-        ctx.getSharedPreferences("vanta", 0).edit().putBoolean("on", !on).apply();
-        Intent i = new Intent(ctx, BlockerService.class);
-        if (on) i.setAction(BlockerService.ACTION_STOP);
-        ctx.startService(i);
-    }
-
     /** Redraws every widget instance and pokes the Quick Settings tile. */
     static void refresh(Context ctx) {
         try {
@@ -65,8 +55,10 @@ public class VantaWidget extends AppWidgetProvider {
         v.setTextColor(R.id.w_toggle, hot ? 0xFFD4D4D8 : on ? 0xFFFFFFFF : 0xFF8A8F98);
         v.setInt(R.id.w_toggle, "setBackgroundResource",
                 hot ? R.drawable.widget_btn_paused : on ? R.drawable.widget_btn_on : R.drawable.widget_btn_off);
-        Intent toggle = new Intent(ctx, VantaWidget.class).setAction(ACTION_TOGGLE);
-        v.setOnClickPendingIntent(R.id.w_toggle, PendingIntent.getBroadcast(ctx, 0, toggle,
+        // Toggle through an activity: a widget broadcast may not start services or activities
+        // from the background on Android 10+/12+.
+        Intent toggle = new Intent(ctx, ToggleActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        v.setOnClickPendingIntent(R.id.w_toggle, PendingIntent.getActivity(ctx, 0, toggle,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
         v.setOnClickPendingIntent(R.id.w_root, PendingIntent.getActivity(ctx, 1,
                 new Intent(ctx, MainActivity.class), PendingIntent.FLAG_IMMUTABLE));
