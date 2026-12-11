@@ -49,3 +49,6 @@ desktop.ini
 # --- Temporary / scratch ---
 tmp/
 scratch/
+
+# Vercel local project link
+.vercel/
