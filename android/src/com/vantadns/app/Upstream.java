@@ -99,17 +99,25 @@ abstract class Upstream {
             try {
                 if (fresh) s = open();
                 byte[] r = exchange(s, q);
-                synchronized (idle) { if (idle.size() < 4) { idle.push(s); s = null; } }
+                synchronized (idle) { if (idle.size() < 8) { idle.push(s); s = null; } }
                 return r;
             } catch (Exception e) {
                 if (fresh) throw e;
                 s.close(); // stale pooled connection: retry once on a new one
                 s = open();
                 byte[] r = exchange(s, q);
-                synchronized (idle) { if (idle.size() < 4) { idle.push(s); s = null; } }
+                synchronized (idle) { if (idle.size() < 8) { idle.push(s); s = null; } }
                 return r;
             } finally {
                 if (s != null) try { s.close(); } catch (Exception ignored) { }
+            }
+        }
+
+        /** Network changed: pooled sockets belong to the old network, close them now. */
+        void dropIdle() {
+            synchronized (idle) {
+                for (SSLSocket s : idle) try { s.close(); } catch (Exception ignored) { }
+                idle.clear();
             }
         }
 

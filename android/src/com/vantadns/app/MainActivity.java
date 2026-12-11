@@ -476,7 +476,7 @@ public class MainActivity extends Activity {
         c.addView(switchRow("CNAME uncloaking", "uncloak", true,
                 "Catches trackers hiding behind first-party names (metrics.site.com → tracker).", null));
         c.addView(switchRow("Auto-update blocklists weekly", "list_auto", false,
-                "Downloads fresh lists from the list publisher's CDN on Wi-Fi. Off by default so the app "
+                "Downloads fresh lists weekly from the list publisher's CDN, on Wi-Fi or mobile data (a few MB). Off by default so the app "
                         + "makes no connections of its own; you can still update manually.", null));
         c.addView(switchRow("Weekly digest notification", "digest", true,
                 "A short weekly summary of what was blocked.", this::askNotificationPermission));
@@ -1087,7 +1087,7 @@ public class MainActivity extends Activity {
             listInfo.setText(String.format("%,d domains blocked  •  %d custom rules\nUpdated: %s%s",
                     Blocklist.size(), Blocklist.ruleCount(),
                     upd == 0 ? "built-in" : DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(new Date(upd)),
-                    bool(prefs(), "list_auto", false) ? " (auto weekly on Wi-Fi)" : ""));
+                    bool(prefs(), "list_auto", false) ? " (auto weekly)" : ""));
             refreshLog();
         }
         if (currentTab == 0) refreshInsights();

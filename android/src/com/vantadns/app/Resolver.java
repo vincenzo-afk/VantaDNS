@@ -59,6 +59,11 @@ final class Resolver {
 
     static synchronized void init() throws Exception {
         if (upstreams != null) return;
+        // Keep more encrypted DoH connections alive per provider (Java's default is 5): a busy
+        // page fires dozens of lookups at once, and every extra connection would otherwise need
+        // a fresh TLS handshake (an extra round trip) before the first answer.
+        System.setProperty("http.keepAlive", "true");
+        System.setProperty("http.maxConnections", "16");
         upstreams = new Upstream[][]{
                 {new Upstream.Doh("Cloudflare", "https://1.1.1.1/dns-query"),
                  new Upstream.Doh("Google", "https://8.8.8.8/dns-query")},
@@ -84,6 +89,23 @@ final class Resolver {
      * Opens the TLS connection to the preferred upstream ahead of time so the first lookup is
      * fast. Sends one example.com query to that single provider only (disclosed in PRIVACY.md).
      */
+    /**
+     * The phone switched networks (Wi-Fi <-> mobile): encrypted connections opened on the old
+     * network are dead. Drop them and open a fresh one right away (even in eco mode: one query),
+     * so the first lookups on the new network don't stall on a dead connection.
+     */
+    static void onNetworkChanged() {
+        Upstream[][] ups = upstreams;
+        if (ups == null) return;
+        for (Upstream[] g : ups) for (Upstream u : g) if (u instanceof Upstream.Dot) ((Upstream.Dot) u).dropIdle();
+        racers.execute(() -> {
+            try {
+                Upstream u = fastest(upstreams[profile])[0];
+                u.query(probe());
+            } catch (Exception ignored) { }
+        });
+    }
+
     static void warmUp() {
         if (Power.eco()) return;
         racers.execute(() -> {
@@ -148,6 +170,17 @@ final class Resolver {
                 }
             }
         }
+        // Stale-while-revalidate (RFC 8767): an answer that expired moments ago is returned
+        // instantly (with a short 30 s TTL) while a fresh copy is fetched in the background, so
+        // the app never waits on the network for a name it looked up a minute ago.
+        if (stale != null && key != null && refreshing.add(key)) {
+            byte[] copy = q.clone();
+            racers.execute(() -> {
+                try { fetch(key, copy); } finally { refreshing.remove(key); }
+            });
+            cacheHits.incrementAndGet();
+            return withId(Dns.aged(stale, 30), q);
+        }
         byte[] r = fetch(key, q);
         Decoys.onRealQuery();
         // Serve-stale: if every upstream failed, an old answer beats a broken page.
@@ -209,8 +242,9 @@ final class Resolver {
         // lookups across providers over time). If it fails, resolution fails (fail closed).
         Upstream[] order = singleUpstream ? new Upstream[]{ups[0]} : fastest(ups);
         // Privacy: one provider per query. The next upstream is only asked if the first one fails
-        // or has not answered within 2 s, never in parallel by default.
-        long hedgeMs = 2000;
+        // or is unusually slow: 3x its own average response time, between 0.4 s and 2 s. A slow
+        // or stuck provider no longer costs a full 2 s on every lookup.
+        long hedgeMs = Math.max(400, Math.min(2000, order[0].ewmaMs * 3));
         LinkedBlockingQueue<Object> done = new LinkedBlockingQueue<>();
         int started = 0, finished = 0;
         long deadline = System.currentTimeMillis() + 4000;

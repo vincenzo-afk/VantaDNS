@@ -174,6 +174,35 @@ public class BlockerService extends VpnService implements Runnable, Power.Listen
         new java.io.File(getFilesDir(), "tunnel.yml").delete(); // drop the session credentials
     }
 
+    private ConnectivityManager.NetworkCallback netCallback;
+
+    /** Re-warms encrypted DNS when the underlying network changes (Wi-Fi <-> mobile data). */
+    private void watchNetwork() {
+        try {
+            ConnectivityManager cm = getSystemService(ConnectivityManager.class);
+            if (cm == null) return;
+            netCallback = new ConnectivityManager.NetworkCallback() {
+                private android.net.Network current;
+                @Override public void onAvailable(android.net.Network n) {
+                    if (current != null && !current.equals(n)) Resolver.onNetworkChanged();
+                    current = n;
+                }
+            };
+            cm.registerDefaultNetworkCallback(netCallback); // VantaDNS itself is outside the VPN
+        } catch (RuntimeException e) {
+            netCallback = null;
+        }
+    }
+
+    private void unwatchNetwork() {
+        try {
+            ConnectivityManager cm = getSystemService(ConnectivityManager.class);
+            if (cm != null && netCallback != null) cm.unregisterNetworkCallback(netCallback);
+        } catch (RuntimeException ignored) {
+        }
+        netCallback = null;
+    }
+
     /** Leak alerts name a domain and app: don't leave them in the shade after protection stops. */
     private void cancelLeakAlerts() {
         try {
@@ -292,6 +321,7 @@ public class BlockerService extends VpnService implements Runnable, Power.Listen
             // System broadcast only; NOT_EXPORTED so no other app can spoof it.
             if (Build.VERSION.SDK_INT >= 33) registerReceiver(packageAdded, pf, RECEIVER_NOT_EXPORTED);
             else registerReceiver(packageAdded, pf);
+            watchNetwork();
             FileDescriptor[] pipe = Os.pipe();
             wakeRead = pipe[0];
             wakeWrite = pipe[1];
@@ -353,6 +383,7 @@ public class BlockerService extends VpnService implements Runnable, Power.Listen
             closeQuietly(wakeRead);
             closeQuietly(wakeWrite);
             try { unregisterReceiver(packageAdded); } catch (Exception ignored) { }
+            unwatchNetwork();
             cancelLeakAlerts();
             clearMemory();
             Stats.flush(this);

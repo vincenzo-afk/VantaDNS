@@ -9,7 +9,7 @@ import android.content.Context;
 
 /**
  * Two periodic jobs:
- * - BLOCKLISTS (weekly, Wi-Fi/unmetered): refreshes blocklists if the user enabled it.
+ * - BLOCKLISTS (weekly, any network): refreshes blocklists if the user enabled it.
  * - APP_UPDATE (every ~12 h, any network): checks for a required app update and notifies.
  */
 public class UpdateJob extends JobService {
@@ -20,9 +20,15 @@ public class UpdateJob extends JobService {
         JobScheduler js = (JobScheduler) ctx.getSystemService(Context.JOB_SCHEDULER_SERVICE);
         if (js == null) return;
         try {
-            if (js.getPendingJob(BLOCKLISTS) == null) {
+            // Weekly blocklist refresh runs on Wi-Fi OR mobile data (a few MB a week).
+            // Phones that scheduled the old Wi-Fi-only job get it replaced once.
+            JobInfo old = js.getPendingJob(BLOCKLISTS);
+            @SuppressWarnings("deprecation")
+            boolean wifiOnly = old != null && old.getNetworkType() == JobInfo.NETWORK_TYPE_UNMETERED;
+            if (wifiOnly) js.cancel(BLOCKLISTS);
+            if (old == null || wifiOnly) {
                 js.schedule(new JobInfo.Builder(BLOCKLISTS, new ComponentName(ctx, UpdateJob.class))
-                        .setRequiredNetworkType(JobInfo.NETWORK_TYPE_UNMETERED)
+                        .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
                         .setPeriodic(7L * 24 * 60 * 60 * 1000)
                         .setPersisted(true)
                         .build());
