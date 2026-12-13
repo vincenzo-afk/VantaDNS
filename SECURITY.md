@@ -11,7 +11,7 @@ We currently support and provide security updates for the following versions of 
 
 ## Security Model and Known Limits
 
-- **Smart battery mode** (on by default) routes only ad-heavy apps (games, social, video, music, photo, news, browsers, plus apps you add) through VantaDNS. Other apps are not filtered at all while it is on; turn it off in Shield & Battery to cover every app.
+- **Smart battery mode** (optional, off by default) routes only ad-heavy apps (games, social, video, music, photo, news, browsers, plus apps you add) through VantaDNS. Other apps are not filtered at all while it is on; turn it off in Shield & Battery to cover every app.
 - **Normal mode** filters the DNS lookups Android sends to the VPN's DNS server. Lookups apps send to a handful of well-known public resolvers (IPv4, UDP/53) are captured and filtered too; other traffic to those resolver addresses (DNS over TCP, IPv6, DoH/DoT) is dropped so apps fall back to system DNS. Apps using an *unlisted* resolver, their own DoH/DoT/DoQ, or hard-coded IPs can bypass Normal mode.
 - **Ad-Strict mode** routes all traffic of the apps you select through an on-device filter: DNS to any server is filtered; DoT, DoQ and QUIC (on any port) are refused so apps fall back to TCP TLS; TLS on every port must present a readable SNI that passes the blocklist (fail-closed), plain HTTP is checked by its Host header, and non-TLS traffic on 443/8443 is refused. With Encrypted ClientHello only the outer public name is visible. Other plain-text protocols are only IP-checked. The local proxy requires per-session credentials and frees idle relays quickly.
 - **Private DNS:** if Android's Private DNS is set to a hostname, lookups bypass VantaDNS; the app detects this and warns on the home screen.
