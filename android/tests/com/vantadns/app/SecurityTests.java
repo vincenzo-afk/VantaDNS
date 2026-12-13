@@ -19,6 +19,7 @@ public final class SecurityTests {
     private static int passed;
 
     public static void main(String[] args) {
+        Trackers.maximum = false; // content-domain checks below assume the optional maximum pack is off
         dnsParser();
         dnsCacheAndTtl();
         sni();
@@ -508,6 +509,14 @@ public final class SecurityTests {
         check(Blocklist.why("s.youtube.com") == null, "YouTube ad pack can be switched off");
         Trackers.youtubeAds = true;
         Blocklist.setListsForTest(new String[0], new String[0]);
+
+        // Maximum blocking (3.1 style): Meta Audience Network + YouTube image CDN, switchable
+        Trackers.maximum = true;
+        for (String d : new String[]{"graph.facebook.com", "graph.instagram.com", "yt3.ggpht.com", "youtube-ui.l.google.com"})
+            check(Trackers.MAXIMUM.equals(Blocklist.why(d)), "maximum blocking covers " + d);
+        check(Blocklist.why("i.ytimg.com") == null && Blocklist.why("www.youtube.com") == null, "maximum keeps video pages working");
+        Trackers.maximum = false;
+        check(Blocklist.why("graph.facebook.com") == null, "maximum blocking can be switched off");
 
         // L5 / L6
         check(!BackupValidator.BOOL_KEYS.contains("vpn_disclosed"), "backups cannot skip the VPN disclosure");
