@@ -23,9 +23,9 @@ import java.util.Set;
 final class Trackers {
     static final String FINGERPRINTING = "fingerprinting", SESSION_REPLAY = "session replay",
             TELEMETRY = "telemetry", CLOAKED = "cloaked tracker", FIRST_PARTY = "first-party tracker",
-            YOUTUBE_ADS = "youtube ads";
+            YOUTUBE_ADS = "youtube ads", MAXIMUM = "maximum blocking";
 
-    static volatile boolean fingerprinting = true, telemetry = true, firstParty = true, youtubeAds = true;
+    static volatile boolean fingerprinting = true, telemetry = true, firstParty = true, youtubeAds = true, maximum = true;
 
     /** suffix -> {category, company} */
     private static final Map<String, String[]> PACK = new HashMap<>();
@@ -83,6 +83,11 @@ final class Trackers {
         // s.youtube.com / video-stats: ad-impression and playback stats; imasdk: Google's video-ad SDK.
         // Side effect: watch history / "continue watching" may update less reliably.
         add(YOUTUBE_ADS, "Google", "s.youtube.com", "video-stats.l.google.com", "imasdk.googleapis.com");
+        // --- Maximum blocking (3.1 style): Meta Audience Network ads in other apps use
+        // graph.facebook.com; also blocks YouTube's image CDN and front-end alias. Side effect:
+        // some Instagram posts / YouTube thumbnails may not load. Switchable.
+        add(MAXIMUM, "Meta", "graph.facebook.com", "graph.instagram.com");
+        add(MAXIMUM, "Google", "yt3.ggpht.com", "youtube-ui.l.google.com");
         // --- cloaked (CNAME) first-party tracking services ---
         add(CLOAKED, "Adobe", "omtrdc.net", "2o7.net", "edge.adobedc.net");
         add(CLOAKED, "Eulerian", "eulerian.net");
@@ -112,6 +117,7 @@ final class Trackers {
             case FINGERPRINTING: case SESSION_REPLAY: return fingerprinting ? e[0] : null;
             case TELEMETRY: return telemetry ? e[0] : null;
             case YOUTUBE_ADS: return youtubeAds ? e[0] : null;
+            case MAXIMUM: return maximum ? e[0] : null;
             default: return e[0]; // cloaked trackers: always (CNAME uncloaking can be turned off separately)
         }
     }
