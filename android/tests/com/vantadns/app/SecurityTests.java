@@ -512,8 +512,9 @@ public final class SecurityTests {
 
         // Maximum blocking (3.1 style): Meta Audience Network + YouTube image CDN, switchable
         Trackers.maximum = true;
-        for (String d : new String[]{"graph.facebook.com", "graph.instagram.com", "yt3.ggpht.com", "youtube-ui.l.google.com"})
+        for (String d : new String[]{"graph.facebook.com", "graph.instagram.com", "yt3.ggpht.com"})
             check(Trackers.MAXIMUM.equals(Blocklist.why(d)), "maximum blocking covers " + d);
+        check(Blocklist.why("youtube-ui.l.google.com") == null && Blocklist.why("youtubei.googleapis.com") == null, "maximum never breaks the YouTube API");
         check(Blocklist.why("i.ytimg.com") == null && Blocklist.why("www.youtube.com") == null, "maximum keeps video pages working");
         Trackers.maximum = false;
         check(Blocklist.why("graph.facebook.com") == null, "maximum blocking can be switched off");

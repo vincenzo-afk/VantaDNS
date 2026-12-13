@@ -87,7 +87,7 @@ final class Trackers {
         // graph.facebook.com; also blocks YouTube's image CDN and front-end alias. Side effect:
         // some Instagram posts / YouTube thumbnails may not load. Switchable.
         add(MAXIMUM, "Meta", "graph.facebook.com", "graph.instagram.com");
-        add(MAXIMUM, "Google", "yt3.ggpht.com", "youtube-ui.l.google.com");
+        add(MAXIMUM, "Google", "yt3.ggpht.com"); // never youtube-ui.l.google.com: CNAME of youtubei API, breaks the whole app
         // --- cloaked (CNAME) first-party tracking services ---
         add(CLOAKED, "Adobe", "omtrdc.net", "2o7.net", "edge.adobedc.net");
         add(CLOAKED, "Eulerian", "eulerian.net");
