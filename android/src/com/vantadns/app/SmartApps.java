@@ -41,8 +41,9 @@ final class SmartApps {
     private SmartApps() { }
 
     static boolean enabled(Context ctx) {
-        try { return ctx.getSharedPreferences("vanta", 0).getBoolean("smart", true); }
-        catch (ClassCastException e) { return true; }
+        // Off by default (as in 3.1): every app is filtered unless the user opts into Smart mode.
+        try { return ctx.getSharedPreferences("vanta", 0).getBoolean("smart", false); }
+        catch (ClassCastException e) { return false; }
     }
 
     /** True if the app looks ad-heavy by its Play category, browser role or a known package name. */

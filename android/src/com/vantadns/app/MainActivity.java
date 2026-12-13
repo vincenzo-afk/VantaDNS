@@ -426,7 +426,7 @@ public class MainActivity extends Activity {
 
     private View batteryCard() {
         LinearLayout c = card("Battery & heat", null);
-        c.addView(switchRow("Smart battery mode", "smart", true,
+        c.addView(switchRow("Smart battery mode", "smart", false,
                 "VantaDNS works only inside ad-heavy apps (games, social, video, music, news, browsers) "
                         + "and rests the rest of the time: other apps never wake it, so it uses almost no "
                         + "battery and doesn't heat the phone. New ad-heavy apps are added automatically.",
@@ -1123,7 +1123,7 @@ public class MainActivity extends Activity {
         if (diagText != null) diagText.setText(Diag.report());
         if (smartText != null) {
             int smartN = BlockerService.smartCount;
-            smartText.setText(!bool(prefs(), "smart", true) ? "Off: VantaDNS handles every app's lookups."
+            smartText.setText(!bool(prefs(), "smart", false) ? "Off: every app is filtered (best ad blocking)."
                     : !BlockerService.running ? "Turn protection on to start."
                     : BlockerService.smartLockdown ? "Paused: Android's \"Block connections without VPN\" is on, which "
                             + "would cut off every other app. All apps are protected instead."
