@@ -144,12 +144,15 @@ VantaDNS aggregates several high-authority blocklists to ensure maximum coverage
 
 | Source | Approx. Rules | Focus |
 | :--- | :--- | :--- |
-| **OISD Big** | 269,000+ | High-quality, zero false-positive ad blocking. |
-| **Hagezi Pro++** | 240,000+ | Aggressive blocking including phishing and scams. |
-| **1Hosts Lite** | 60,000+ | Optimized list for trackers and telemetry. |
-| **StevenBlack** | 99,000+ | Unified hosts for ads and malware. |
-| **KADhosts** | 62,000+ | Fraud and malware prevention. |
-| **Hagezi TIF** | 50,000+ | Threat Intelligence Feed for active security. |
+| **Hagezi Pro++** | 240,000 | Aggressive ads, tracking, phishing and scam blocking. |
+| **OISD Big** | +154,000 new | Broad ad/tracker coverage with very few false positives. |
+| **StevenBlack** | +84,000 new | Unified hosts for ads and malware. |
+| **KADhosts** | +4,000 new | Fraud, scam and malware prevention. |
+| **Hagezi Pro (wildcard)** | +2,000 new | Extra domains not in Pro++. |
+| **AdGuard DNS filter** | small overlap | EasyList/EasyPrivacy simplified for DNS. |
+| **VantaDNS custom lists** | small | Mobile-app SDKs, YouTube, Spotify, custom. |
+
+"New" counts are domains not already in a list above. After de-duplication the app ships about **420,000** blocked domains. The build script `android/tools/build_blocklist.py` prints the exact numbers. Entries in `allowlists/` are removed from the merged list.
 
 ---
 
