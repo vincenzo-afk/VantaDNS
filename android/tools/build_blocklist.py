@@ -2,7 +2,7 @@
 import gzip, re, sys, pathlib
 root = pathlib.Path(__file__).resolve().parents[2]
 bl = root / "config" / "blocklists"
-sources = ["hagezi-pro-plus.txt", "stevenblack-domains.txt", "adguard-dns-filter.txt",
+sources = ["hagezi-pro-plus.txt", "hagezi-pro-wild.txt", "stevenblack-domains.txt", "adguard-dns-filter.txt",
            "mobile-app-ads.txt", "youtube-ad-blocklist.txt", "spotify-ad-blocklist.txt", "custom-blocklist.txt"]
 dom = re.compile(r"^[a-z0-9_-]+(\.[a-z0-9_-]+)+$")
 def parse(line):
@@ -13,11 +13,28 @@ def parse(line):
     if line.startswith("*."): line = line[2:]
     line = line.split("#")[0].strip()
     return line if dom.match(line) and line not in ("0.0.0.0", "localhost") else None
+def lines(name):
+    return (bl / name).read_text(encoding="utf-8", errors="ignore").splitlines()
+# OISD Big and KADhosts are stored as line-safe chunks (bundled/<name>.parta, .partb, ...).
+bundled = {}
+for part in sorted((bl / "bundled").glob("*.part*")):
+    bundled.setdefault(part.name.split(".part")[0], []).append(part)
 domains = set()
+counts = {}
 for s in sources:
-    for l in (bl / s).read_text(encoding="utf-8", errors="ignore").splitlines():
+    before = len(domains)
+    for l in lines(s):
         d = parse(l)
         if d: domains.add(d)
+    counts[s] = len(domains) - before
+for name, parts in sorted(bundled.items()):
+    before = len(domains)
+    for part in parts:
+        for l in part.read_text(encoding="utf-8", errors="ignore").splitlines():
+            d = parse(l)
+            if d: domains.add(d)
+    counts[name + " (" + str(len(parts)) + " parts)"] = len(domains) - before
+for k, v in counts.items(): print("  +%-28s %7d new domains" % (k, v))
 allow = set()
 for f in (root / "allowlists").glob("*.txt"):
     for l in f.read_text(encoding="utf-8", errors="ignore").splitlines():
