@@ -30,3 +30,5 @@
 @@||cdninstagram.com^
 @@||graph.facebook.com^
 @@||b-graph.facebook.com^
+# Spotify: the music audio CDN (removed from the Spotify ad list; blocking it stops playback)
+@@||audio-ak-spotify-com.akamaized.net^
