@@ -2,12 +2,12 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#090A12">
-<title>VantaDNS — Privacy, at the DNS layer.</title>
-<meta name="description" content="VantaDNS is a free, open-source Android ad, tracker and threat blocker. Local VPN, encrypted DNS, no root, no account and no VantaDNS servers.">
-<meta property="og:title" content="VantaDNS — Privacy, at the DNS layer.">
-<meta property="og:description" content="System-wide ad and tracker blocking. Filtered on your phone, before anything leaves.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#080910">
+<title>VantaDNS — Take back your signal.</title>
+<meta name="description" content="Open-source Android DNS protection. Block ads, trackers and known threats locally, with encrypted DNS and no root.">
+<meta property="og:title" content="VantaDNS — Take back your signal.">
+<meta property="og:description" content="Less tracking. Less noise. More control over what leaves your phone.">
 <meta property="og:image" content="https://vantadns.vercel.app/assets/logo.png">
 <meta property="og:url" content="https://vantadns.vercel.app/">
 <meta property="og:type" content="website">
@@ -16,385 +16,121 @@
 <link rel="icon" href="assets/icon-64.png">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
 <style>
-:root{color-scheme:dark;--ink:#090A12;--ink-2:#10121D;--ink-3:#171A29;--paper:#F7F7FA;--white:#fff;--text:#11121A;--muted:#666A78;--muted-dark:#A6A9B7;--line:#E5E6EC;--line-dark:rgba(255,255,255,.13);--accent:#777FEA;--accent-strong:#5E6AD2;--accent-soft:#E9EAFF;--green:#43C78A;--amber:#E7B65C;--red:#E66E79;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;--sans:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
-*{box-sizing:border-box}
-html{scroll-behavior:smooth;scroll-padding-top:86px;-webkit-text-size-adjust:100%}
-body{margin:0;background:var(--paper);color:var(--text);font:15px/1.6 var(--sans);-webkit-font-smoothing:antialiased}
-a{color:inherit}
-button{font:inherit}
-::selection{background:var(--accent);color:white}
-:focus-visible{outline:2px solid var(--accent);outline-offset:4px;border-radius:5px}
-.wrap{width:min(1160px,calc(100% - 48px));margin-inline:auto}
-.skip{position:absolute;left:-9999px;top:8px;background:white;color:var(--ink);padding:10px 14px;z-index:100}
-.skip:focus{left:12px}
-.site-header{position:sticky;top:0;z-index:50;background:rgba(9,10,18,.88);border-bottom:1px solid rgba(255,255,255,.09);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)}
-.nav{height:72px;display:flex;align-items:center;gap:32px}
-.brand{display:inline-flex;align-items:center;gap:11px;text-decoration:none;color:white;font-size:16px;font-weight:720;letter-spacing:-.04em;white-space:nowrap}
-.brand img{width:30px;height:30px;object-fit:contain}
-.brand span{color:var(--muted-dark);font-weight:500}
-.nav-links{display:flex;align-items:center;gap:26px;margin-left:auto}
-.nav-links a{font-size:13px;text-decoration:none;color:#B7B9C5;transition:color .2s}
-.nav-links a:hover{color:white}
-.nav-actions{display:flex;align-items:center;gap:10px}
-.menu-toggle{display:none;width:42px;height:42px;border:1px solid var(--line-dark);background:transparent;color:white;border-radius:10px;align-items:center;justify-content:center;cursor:pointer}
-.menu-toggle svg{width:19px;height:19px}
-.btn{min-height:44px;display:inline-flex;align-items:center;justify-content:center;gap:9px;padding:0 18px;border-radius:9px;border:1px solid transparent;text-decoration:none;font-size:13px;font-weight:650;transition:transform .2s,background .2s,border-color .2s}
-.btn:hover{transform:translateY(-2px)}
-.btn-primary{background:var(--accent);color:white;border-color:var(--accent)}
-.btn-primary:hover{background:#6972DD;border-color:#6972DD}
-.btn-ghost{color:white;border-color:rgba(255,255,255,.2);background:rgba(255,255,255,.04)}
-.btn-ghost:hover{background:rgba(255,255,255,.1)}
-.btn-light{background:white;color:var(--ink);border-color:white}
-.btn-light:hover{background:#ECEEFF}
-.btn-outline{border-color:#D9DBE6;color:var(--text);background:transparent}
-.btn-outline:hover{background:white}
-.btn svg{width:16px;height:16px}
-.hero{position:relative;overflow:hidden;background:var(--ink);color:white;padding:100px 0 82px;isolation:isolate}
-.hero:before{content:"";position:absolute;z-index:-1;width:680px;height:680px;right:-170px;top:-270px;border-radius:50%;background:radial-gradient(circle,rgba(94,106,210,.28),rgba(94,106,210,.08) 42%,transparent 70%)}
-.hero:after{content:"";position:absolute;z-index:-1;inset:0;background-image:linear-gradient(rgba(255,255,255,.025) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.025) 1px,transparent 1px);background-size:56px 56px;mask-image:linear-gradient(to bottom,black,transparent 88%)}
-.hero-grid{display:grid;grid-template-columns:1.1fr .9fr;align-items:center;gap:50px}
-.eyebrow{display:inline-flex;align-items:center;gap:9px;padding:7px 12px;border:1px solid rgba(255,255,255,.15);border-radius:999px;color:#C7C9D7;font:11px var(--mono);letter-spacing:.02em;background:rgba(255,255,255,.045)}
-.eyebrow .dot{width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 14px rgba(67,199,138,.8)}
-h1{font-size:clamp(46px,6.6vw,82px);line-height:.99;letter-spacing:-.075em;font-weight:740;margin:25px 0 22px;max-width:720px}
-h1 .accent{color:#969DFF}
-.hero-copy{max-width:590px;color:#B7BAC8;font-size:17px;line-height:1.75;margin:0}
-.hero-actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:30px}
-.hero-meta{display:flex;gap:18px;flex-wrap:wrap;margin-top:24px;color:#9296A7;font:11px var(--mono)}
-.hero-meta span{display:flex;align-items:center;gap:7px}
-.hero-meta i{width:4px;height:4px;border-radius:50%;background:var(--accent)}
-.device-wrap{position:relative;display:flex;justify-content:center;align-items:center;min-height:440px}
-.device-glow{position:absolute;width:360px;height:360px;border-radius:50%;background:rgba(94,106,210,.18);filter:blur(55px)}
-.device{position:relative;width:258px;padding:9px;border:1px solid rgba(255,255,255,.22);border-radius:36px;background:linear-gradient(145deg,#292D43,#10121D 60%);box-shadow:0 35px 90px rgba(0,0,0,.5);transform:rotate(4deg)}
-.device-screen{min-height:430px;border-radius:28px;background:#F7F8FC;color:#171925;padding:18px 15px;overflow:hidden}
-.device-top{display:flex;justify-content:space-between;align-items:center;font:9px var(--mono);color:#737789}
-.device-brand{display:flex;align-items:center;gap:7px;margin-top:28px;font-size:14px;font-weight:750;letter-spacing:-.04em}
-.device-brand img{width:22px;height:22px}
-.device-status{margin-top:20px;background:white;border:1px solid #E8E9F0;border-radius:15px;padding:16px;text-align:center}
-.power-orb{width:74px;height:74px;border-radius:50%;margin:0 auto 12px;display:grid;place-items:center;background:linear-gradient(145deg,#7E87F1,#5E6AD2);box-shadow:0 8px 24px rgba(94,106,210,.3);color:white}
-.power-orb svg{width:30px;height:30px}
-.device-status strong{display:block;font-size:13px}
-.device-status small{display:block;color:#7D8190;font-size:9px;margin-top:3px}
-.device-stats{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:9px}
-.device-stat{background:white;border:1px solid #E8E9F0;border-radius:11px;padding:11px}
-.device-stat b{display:block;font-size:17px;letter-spacing:-.05em}
-.device-stat span{font-size:8px;color:#85899A}
-.device-feed{margin-top:13px;background:white;border:1px solid #E8E9F0;border-radius:11px;padding:11px}
-.device-feed-title{font-size:9px;font-weight:700;margin-bottom:8px}
-.feed-row{display:flex;justify-content:space-between;gap:6px;padding:6px 0;border-top:1px solid #F0F0F4;font:8px var(--mono);color:#777B8B}
-.feed-row b{color:#D45C6B;font-weight:600}
-.float-chip{position:absolute;display:flex;align-items:center;gap:9px;padding:12px 15px;border:1px solid rgba(255,255,255,.14);border-radius:12px;background:rgba(23,26,41,.92);color:#E6E7F0;box-shadow:0 16px 40px rgba(0,0,0,.25);font-size:11px}
-.float-chip svg{width:17px;height:17px;color:#A0A6FF}
-.float-chip.one{top:70px;right:-5px}
-.float-chip.two{bottom:65px;left:-20px}
-.float-chip strong{display:block;font-size:12px;color:white}
-.float-chip small{display:block;color:#9B9EAE;font-size:9px}
-.trust-strip{background:#11131F;border-top:1px solid var(--line-dark);border-bottom:1px solid var(--line-dark);color:#A9ACBA}
-.trust-inner{min-height:78px;display:flex;align-items:center;justify-content:space-between;gap:20px;flex-wrap:wrap}
-.trust-label{font:10px var(--mono);letter-spacing:.12em;text-transform:uppercase;color:#777C91}
-.trust-items{display:flex;gap:30px;flex-wrap:wrap}
-.trust-items span{font-size:12px;display:flex;align-items:center;gap:8px}
-.trust-items svg{width:14px;height:14px;color:var(--green)}
-.section{padding:100px 0}
-.section-dark{background:var(--ink);color:white}
-.section-soft{background:#F0F1F7}
-.section-head{max-width:720px;margin-bottom:42px}
-.kicker{font:11px var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--accent-strong);font-weight:650}
-.section-dark .kicker{color:#A0A6FF}
-h2{font-size:clamp(34px,4.7vw,55px);line-height:1.08;letter-spacing:-.065em;font-weight:720;margin:15px 0 15px}
-.section-dark h2{color:white}
-.section-lead{font-size:16px;line-height:1.75;color:#6F7381;margin:0;max-width:650px}
-.section-dark .section-lead{color:#A9ADBC}
-.stats-grid{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid var(--line-dark);border-radius:16px;overflow:hidden;background:rgba(255,255,255,.06)}
-.stat{padding:25px 24px;background:#10121D}
-.stat+.stat{border-left:1px solid var(--line-dark)}
-.stat b{display:block;font-size:35px;letter-spacing:-.065em;color:white;line-height:1.1}
-.stat span{display:block;color:#9B9EAD;font-size:11px;margin-top:9px}
-.steps-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
-.step-card{padding:27px;border:1px solid var(--line-dark);border-radius:15px;background:linear-gradient(145deg,#151827,#10121D)}
-.step-num{font:11px var(--mono);color:#A0A6FF;letter-spacing:.1em}
-.step-icon{width:46px;height:46px;display:grid;place-items:center;border:1px solid rgba(160,166,255,.22);border-radius:13px;background:rgba(119,127,234,.1);color:#A0A6FF;margin:25px 0 18px}
-.step-icon svg{width:21px;height:21px}
-.step-card h3{font-size:18px;letter-spacing:-.035em;margin:0 0 9px}
-.step-card p{font-size:13px;line-height:1.7;color:#A5A8B6;margin:0}
-.feature-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:15px}
-.feature{background:white;border:1px solid #E6E7ED;border-radius:15px;padding:25px;transition:transform .22s,border-color .22s,box-shadow .22s}
-.feature:hover{transform:translateY(-4px);border-color:#C9CCF5;box-shadow:0 15px 35px rgba(26,29,60,.07)}
-.feature-icon{width:44px;height:44px;display:grid;place-items:center;background:var(--accent-soft);color:var(--accent-strong);border-radius:12px;margin-bottom:21px}
-.feature-icon svg{width:21px;height:21px}
-.feature h3{font-size:16px;letter-spacing:-.03em;margin:0 0 8px}
-.feature p{font-size:13px;color:#717584;line-height:1.7;margin:0}
-.label{display:inline-flex;margin-left:7px;padding:3px 7px;border-radius:5px;background:#F0F0FF;color:#5E6AD2;font:9px var(--mono);vertical-align:2px}
-.split{display:grid;grid-template-columns:.9fr 1.1fr;align-items:center;gap:65px}
-.split-panel{background:#11131F;border:1px solid rgba(255,255,255,.12);border-radius:18px;padding:25px;color:white}
-.panel-head{display:flex;align-items:center;justify-content:space-between;padding-bottom:18px;border-bottom:1px solid var(--line-dark)}
-.panel-head strong{font-size:13px}
-.live{font:9px var(--mono);color:#78D7A8;display:flex;align-items:center;gap:6px}
-.live:before{content:"";width:6px;height:6px;border-radius:50%;background:#43C78A}
-.domain-row{display:flex;align-items:center;gap:12px;padding:14px 0;border-bottom:1px solid var(--line-dark)}
-.domain-icon{width:32px;height:32px;border-radius:9px;display:grid;place-items:center;background:rgba(119,127,234,.14);color:#A0A6FF;flex:none}
-.domain-icon svg{width:16px;height:16px}
-.domain-info{min-width:0;flex:1}
-.domain-info b{display:block;font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.domain-info span{display:block;color:#898D9E;font:9px var(--mono);margin-top:3px}
-.domain-state{font:9px var(--mono);color:#F08B96}
-.panel-foot{display:flex;justify-content:space-between;gap:10px;padding-top:18px;color:#A5A8B6;font-size:10px}
-.panel-foot b{color:white}
-.benefit-list{display:grid;gap:19px;margin-top:30px}
-.benefit{display:flex;gap:13px;align-items:flex-start}
-.check{width:22px;height:22px;display:grid;place-items:center;flex:none;border-radius:50%;background:#E7F7EF;color:#20885C;margin-top:2px}
-.check svg{width:13px;height:13px}
-.benefit b{display:block;font-size:14px;margin-bottom:3px}
-.benefit p{margin:0;color:#717584;font-size:12px;line-height:1.65}
-.limits-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
-.limit{padding:24px;border:1px solid var(--line-dark);border-radius:14px;background:#11131F}
-.limit-mark{font:10px var(--mono);color:#E7B65C}
-.limit h3{font-size:16px;margin:16px 0 8px}
-.limit p{font-size:12px;line-height:1.7;color:#A5A8B6;margin:0}
-.source-table{width:100%;border-collapse:collapse;margin-top:30px;font-size:13px}
-.source-table th{text-align:left;padding:13px 15px;color:#777C8D;font:10px var(--mono);letter-spacing:.08em;text-transform:uppercase;border-bottom:1px solid var(--line-dark)}
-.source-table td{padding:15px;border-bottom:1px solid var(--line-dark);color:#C1C3CE}
-.source-table td:first-child{color:white;font-weight:650}
-.source-table tr:last-child td{border-bottom:0}
-.privacy-layout{display:grid;grid-template-columns:.75fr 1.25fr;gap:60px;align-items:start}
-.privacy-note{padding:25px;border:1px solid #DADCF0;border-radius:15px;background:white}
-.privacy-note .big-zero{font-size:58px;letter-spacing:-.08em;font-weight:760;color:var(--accent-strong);line-height:1}
-.privacy-note h3{font-size:16px;margin:13px 0 7px}
-.privacy-note p{font-size:12px;color:#727685;line-height:1.7;margin:0}
-.privacy-table{width:100%;border-collapse:collapse;font-size:12px}
-.privacy-table th{text-align:left;padding:0 12px 13px;color:#818594;font:10px var(--mono);text-transform:uppercase;letter-spacing:.08em}
-.privacy-table td{padding:15px 12px;border-top:1px solid #E2E3E9;color:#717584;vertical-align:top;line-height:1.6}
-.privacy-table td:first-child{font-weight:650;color:#20212B;min-width:150px}
-.install-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:35px}
-.install-step{padding:23px;border:1px solid #E4E5EB;border-radius:14px;background:white}
-.install-step .num{font:11px var(--mono);color:var(--accent-strong)}
-.install-step h3{font-size:15px;margin:19px 0 7px}
-.install-step p{font-size:12px;line-height:1.65;color:#747887;margin:0}
-.notice{margin-top:20px;padding:16px 18px;border-radius:11px;border:1px solid #E8D7AE;background:#FFF9EA;color:#74613B;font-size:12px;line-height:1.7}
-.notice b{color:#40351F}
-.faq-list{max-width:850px;margin:36px auto 0}
-.faq-list details{border-bottom:1px solid #DFE0E8}
-.faq-list summary{cursor:pointer;list-style:none;padding:22px 40px 22px 0;position:relative;font-weight:650;font-size:14px}
-.faq-list summary::-webkit-details-marker{display:none}
-.faq-list summary:after{content:"+";position:absolute;right:4px;top:17px;font-size:22px;font-weight:400;color:var(--accent-strong)}
-.faq-list details[open] summary:after{content:"−"}
-.faq-list details p{margin:-5px 45px 20px 0;color:#707482;font-size:13px;line-height:1.75;max-width:720px}
-.final-cta{background:var(--ink);color:white;padding:82px 0;position:relative;overflow:hidden}
-.final-cta:before{content:"";position:absolute;width:550px;height:550px;left:50%;top:-380px;transform:translateX(-50%);border-radius:50%;background:rgba(94,106,210,.22);filter:blur(20px)}
-.cta-inner{position:relative;text-align:center;max-width:760px;margin:auto}
-.cta-inner h2{font-size:clamp(36px,5vw,58px);margin:15px 0}
-.cta-inner p{color:#A9ADBC;max-width:550px;margin:0 auto 25px;font-size:14px;line-height:1.75}
-.cta-actions{display:flex;justify-content:center;gap:11px;flex-wrap:wrap}
-.footer{background:#07080E;color:#9B9EAC;padding:35px 0}
-.footer-main{display:flex;align-items:center;justify-content:space-between;gap:25px;flex-wrap:wrap}
-.footer-brand{display:flex;align-items:center;gap:10px;color:white;text-decoration:none;font-size:14px;font-weight:700}
-.footer-brand img{width:25px;height:25px}
-.footer-links{display:flex;gap:20px;flex-wrap:wrap}
-.footer-links a{font-size:11px;text-decoration:none;color:#9B9EAC}
-.footer-links a:hover{color:white}
-.footer-bottom{display:flex;justify-content:space-between;gap:15px;flex-wrap:wrap;border-top:1px solid rgba(255,255,255,.1);margin-top:25px;padding-top:20px;font:10px var(--mono);color:#6F7382}
-code{font-family:var(--mono);font-size:.9em;background:#EDEEF4;padding:2px 5px;border-radius:4px}
-@media(max-width:900px){.hero-grid{grid-template-columns:1fr .8fr;gap:20px}.device{transform:scale(.9) rotate(4deg)}.feature-grid{grid-template-columns:repeat(2,1fr)}.split{gap:35px}.install-grid{grid-template-columns:repeat(2,1fr)}.privacy-layout{gap:30px}}
-@media(max-width:700px){.wrap{width:min(100% - 36px,560px)}.nav{height:64px;gap:12px}.brand{font-size:15px}.brand img{width:27px;height:27px}.nav-links{display:none;position:absolute;left:0;right:0;top:64px;padding:12px 18px 18px;background:#0D0F19;border-bottom:1px solid var(--line-dark);flex-direction:column;align-items:stretch;gap:0}.nav-links.open{display:flex}.nav-links a{padding:12px 5px;border-bottom:1px solid rgba(255,255,255,.07)}.nav-actions{margin-left:auto}.nav-actions .btn{min-height:39px;padding:0 12px;font-size:11px}.menu-toggle{display:flex}.hero{padding:70px 0 58px}.hero-grid{grid-template-columns:1fr;gap:10px}.hero-copy{font-size:15px}.hero h1{font-size:clamp(46px,13vw,68px)}.device-wrap{min-height:410px;margin-top:15px}.device{transform:scale(.82) rotate(3deg)}.float-chip.one{right:0;top:30px}.float-chip.two{left:0;bottom:25px}.trust-inner{padding:18px 0;align-items:flex-start;flex-direction:column;gap:14px}.trust-items{gap:14px 22px}.section{padding:72px 0}.section-head{margin-bottom:30px}.section-lead{font-size:14px}.stats-grid{grid-template-columns:1fr 1fr}.stat{padding:20px}.stat:nth-child(3){border-left:0;border-top:1px solid var(--line-dark)}.stat:nth-child(4){border-top:1px solid var(--line-dark)}.stat b{font-size:29px}.steps-grid,.limits-grid{grid-template-columns:1fr}.step-card{padding:23px}.step-icon{margin:18px 0 14px}.feature-grid{grid-template-columns:1fr}.feature{padding:22px}.split,.privacy-layout{grid-template-columns:1fr;gap:30px}.split-panel{order:2}.privacy-note{max-width:none}.privacy-table{font-size:11px}.privacy-table td:first-child{min-width:115px}.source-table{font-size:11px}.source-table th,.source-table td{padding:12px 9px}.install-grid{grid-template-columns:1fr 1fr}.install-step{padding:18px}.final-cta{padding:68px 0}.footer-main{align-items:flex-start;flex-direction:column}.footer-links{gap:13px 18px}.footer-bottom{font-size:9px}}
-@media(max-width:390px){.wrap{width:calc(100% - 28px)}.nav-actions .btn{display:none}.hero h1{font-size:45px}.device{transform:scale(.75) rotate(3deg)}.device-wrap{min-height:370px;margin-inline:-12px}.install-grid{grid-template-columns:1fr}.trust-items{gap:12px 16px}.trust-items span{font-size:11px}}
-@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
+:root{--black:#080910;--black2:#10111b;--black3:#171927;--white:#f8f8fb;--paper:#f0f0f5;--ink:#11121a;--muted:#777989;--line:#dedfe7;--lineD:rgba(255,255,255,.13);--violet:#7279e8;--violet2:#9ba0ff;--violetSoft:#e8e9ff;--green:#73d7a6;--sans:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;--mono:ui-monospace,SFMono-Regular,Menlo,monospace}
+*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:82px}body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.55 var(--sans);-webkit-font-smoothing:antialiased;overflow-x:hidden}a{color:inherit}button{font:inherit}::selection{background:var(--violet);color:white}.wrap{width:min(1180px,calc(100% - 52px));margin:auto}.progress{position:fixed;z-index:100;top:0;left:0;width:0;height:3px;background:linear-gradient(90deg,var(--violet),#c3c6ff);box-shadow:0 0 16px #777feaaa}.skip{position:absolute;left:-999px;top:10px;z-index:200;background:white;padding:10px}.skip:focus{left:10px}
+header{position:sticky;top:0;z-index:80;background:rgba(8,9,16,.78);border-bottom:1px solid rgba(255,255,255,.09);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);transition:background .3s,box-shadow .3s}header.scrolled{background:rgba(8,9,16,.95);box-shadow:0 8px 30px #0002}.nav{height:72px;display:flex;align-items:center;gap:28px}.brand{display:flex;align-items:center;gap:10px;color:white;text-decoration:none;font-size:16px;font-weight:750;letter-spacing:-.05em;white-space:nowrap}.brand img{width:30px;height:30px;object-fit:contain}.brand small{font-size:10px;color:#8e91a3;font-weight:500;letter-spacing:.02em}.navlinks{display:flex;gap:27px;margin-left:auto;align-items:center}.navlinks a{font-size:12px;color:#b9bbc8;text-decoration:none;transition:color .2s}.navlinks a:hover,.navlinks a.active{color:white}.navright{display:flex;align-items:center;gap:10px}.btn{display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:45px;padding:0 19px;border:1px solid transparent;border-radius:7px;text-decoration:none;font-size:12px;font-weight:700;letter-spacing:.005em;transition:transform .25s,background .25s,border-color .25s,box-shadow .25s;cursor:pointer}.btn:hover{transform:translateY(-3px);box-shadow:0 10px 24px #0002}.btn svg{width:15px;height:15px}.primary{background:var(--violet);color:white}.primary:hover{background:#858bf5}.outline{border-color:#ffffff40;color:white;background:#ffffff08}.outline:hover{background:#ffffff18}.light{background:white;color:#10111b}.light:hover{background:#e7e8ff}.darkbtn{background:#11121a;color:white}.menu{display:none;width:42px;height:42px;border:1px solid #ffffff30;border-radius:7px;background:transparent;color:white;align-items:center;justify-content:center}.menu svg{width:20px}
+.hero{min-height:690px;position:relative;isolation:isolate;overflow:hidden;background:var(--black);color:white;display:flex;align-items:center;padding:82px 0 88px}.hero:before{content:"";position:absolute;z-index:-2;width:850px;height:850px;right:-300px;top:-420px;border-radius:50%;background:radial-gradient(circle,#646de94a 0,transparent 68%);animation:glow 8s ease-in-out infinite alternate}.hero:after{content:"";position:absolute;z-index:-1;inset:0;background-image:linear-gradient(#ffffff08 1px,transparent 1px),linear-gradient(90deg,#ffffff08 1px,transparent 1px);background-size:62px 62px;mask-image:linear-gradient(to bottom,#000,transparent 90%);opacity:.35}.hero-grid{display:grid;grid-template-columns:1fr .92fr;align-items:center;gap:30px}.eyebrow{display:inline-flex;align-items:center;gap:9px;border:1px solid #ffffff26;border-radius:50px;padding:8px 12px;background:#ffffff08;color:#c6c8d4;font:10px var(--mono);letter-spacing:.09em;text-transform:uppercase;animation:rise .7s .1s both}.pulse{width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 0 0 #73d7a688;animation:pulse 2s infinite}h1{font-size:clamp(56px,7.5vw,100px);line-height:.91;letter-spacing:-.085em;margin:28px 0 25px;font-weight:780;max-width:690px}h1 .line{display:block;overflow:hidden;padding-bottom:.08em}h1 .line span{display:block;animation:wordIn .85s cubic-bezier(.2,.8,.2,1) both}h1 .line:nth-child(2) span{animation-delay:.13s}h1 .line:nth-child(3) span{animation-delay:.26s;color:var(--violet2)}.hero-copy{font-size:16px;line-height:1.8;color:#aeb1c0;max-width:530px;animation:rise .8s .45s both}.hero-actions{display:flex;gap:11px;flex-wrap:wrap;margin-top:28px;animation:rise .8s .55s both}.hero-meta{display:flex;gap:19px;flex-wrap:wrap;margin-top:25px;color:#888c9d;font:10px var(--mono);animation:rise .8s .65s both}.hero-meta span:before{content:"";display:inline-block;width:5px;height:5px;border-radius:50%;background:var(--violet2);margin:0 8px 1px 0}
+.visual{position:relative;min-height:500px;display:grid;place-items:center;perspective:1000px}.orbit{position:absolute;width:440px;height:440px;border:1px solid #9298ff26;border-radius:50%;animation:spin 28s linear infinite}.orbit:before,.orbit:after{content:"";position:absolute;border:1px solid #9298ff20;border-radius:50%;inset:35px}.orbit:after{inset:78px}.orbit-dot{position:absolute;left:45px;top:73px;width:9px;height:9px;border-radius:50%;background:#b4b8ff;box-shadow:0 0 25px #9ba0ff}.app-card{position:relative;width:min(330px,82%);padding:10px;border:1px solid #ffffff35;border-radius:27px;background:linear-gradient(140deg,#34374b,#10111a 55%);box-shadow:0 40px 100px #0009;transform:rotateY(-9deg) rotateX(4deg);animation:float 6s ease-in-out infinite}.app-screen{border-radius:19px;background:#f4f5fa;color:#161722;padding:18px;overflow:hidden}.screen-top{display:flex;justify-content:space-between;color:#85889a;font:9px var(--mono)}.screen-brand{display:flex;align-items:center;gap:8px;margin:25px 0 17px;font-weight:760;font-size:15px;letter-spacing:-.04em}.screen-brand img{width:24px}.shield{width:100px;height:100px;margin:0 auto 12px;display:grid;place-items:center;border-radius:50%;background:radial-gradient(circle at 35% 25%,#9da3ff,#626bd7 70%);color:white;box-shadow:0 0 0 9px #777fe81c,0 12px 35px #626bd755;animation:shieldPulse 3s ease-in-out infinite}.shield svg{width:43px;height:43px}.screen-status{text-align:center;background:white;border:1px solid #e4e5ee;border-radius:15px;padding:16px}.screen-status b{font-size:13px}.screen-status p{margin:4px 0 0;color:#85889a;font-size:9px}.screen-grid{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:9px}.screen-metric{background:white;border:1px solid #e4e5ee;border-radius:11px;padding:12px}.screen-metric b{display:block;font-size:19px;letter-spacing:-.06em}.screen-metric span{font-size:8px;color:#828697}.screen-list{margin-top:9px;padding:12px;background:white;border:1px solid #e4e5ee;border-radius:11px}.screen-list strong{font-size:9px}.query{display:flex;justify-content:space-between;padding:8px 0 0;margin-top:7px;border-top:1px solid #f0f0f4;font:8px var(--mono);color:#7a7d8b}.query em{font-style:normal;color:#c15e71}.query .ok{color:#29956b}.float-tag{position:absolute;z-index:2;display:flex;gap:10px;align-items:center;padding:12px 14px;border:1px solid #ffffff24;border-radius:9px;background:#171927eF;box-shadow:0 15px 45px #0007;color:#fff;animation:float 5s ease-in-out infinite}.float-tag svg{width:18px;height:18px;color:#aeb3ff}.float-tag b{display:block;font-size:11px}.float-tag small{display:block;color:#a3a6b5;font-size:9px}.tag-a{top:78px;right:-5px}.tag-b{bottom:72px;left:-22px;animation-delay:-2s}
+.marquee-band{background:#11121a;color:white;border-top:1px solid #ffffff18;border-bottom:1px solid #ffffff18;overflow:hidden}.marquee-head{display:flex;align-items:center;justify-content:space-between;padding:21px 0 12px;color:#888b9a;font:10px var(--mono);letter-spacing:.12em;text-transform:uppercase}.marquee{overflow:hidden;display:flex;mask-image:linear-gradient(90deg,transparent,black 9%,black 91%,transparent)}.marquee-track{display:flex;align-items:center;gap:0;width:max-content;animation:marquee 28s linear infinite}.marquee:hover .marquee-track{animation-play-state:paused}.marquee-item{display:flex;align-items:center;gap:15px;padding:15px 29px 25px;color:#e4e5ed;font-size:15px;font-weight:650;letter-spacing:-.035em;white-space:nowrap}.marquee-item i{font-style:normal;color:#858bf1;font-size:19px}
+.section{padding:112px 0;position:relative;overflow:hidden}.white{background:var(--white);color:var(--ink)}.dark{background:var(--black);color:white}.soft{background:#e9eaf1;color:var(--ink)}.kicker{font:10px var(--mono);letter-spacing:.15em;text-transform:uppercase;color:var(--violet);font-weight:700}.dark .kicker{color:var(--violet2)}h2{font-size:clamp(39px,5.3vw,68px);line-height:.99;letter-spacing:-.075em;font-weight:760;margin:18px 0 20px}.lead{font-size:15px;line-height:1.8;color:#747787;max-width:600px}.dark .lead{color:#a5a8b7}.section-intro{max-width:730px}.section-intro.center{text-align:center;margin:0 auto 58px}.section-intro.center .lead{margin-inline:auto}
+.ink-edge{height:95px;position:relative;margin-top:-1px;z-index:2;pointer-events:none;background:var(--white);clip-path:polygon(0 0,100% 0,100% 66%,94% 70%,90% 61%,84% 82%,78% 64%,72% 78%,65% 57%,58% 77%,51% 63%,44% 83%,37% 59%,29% 74%,22% 57%,15% 77%,8% 61%,0 76%)}.ink-edge.darkedge{background:var(--black);transform:rotate(180deg);margin-top:-94px;margin-bottom:-1px}
+.feature-layout{display:grid;grid-template-columns:.85fr 1.15fr;gap:65px;align-items:start}.feature-sticky{position:sticky;top:120px}.feature-stack{display:grid;gap:13px}.feature-card{display:grid;grid-template-columns:54px 1fr;gap:18px;padding:25px;border:1px solid #e1e2e9;border-radius:12px;background:white;transition:transform .35s,border-color .35s,box-shadow .35s}.feature-card:hover{transform:translateX(7px);border-color:#b9bdf4;box-shadow:0 18px 40px #27294a0d}.feature-icon{width:48px;height:48px;border-radius:11px;display:grid;place-items:center;background:var(--violetSoft);color:#5f67d0}.feature-icon svg{width:22px;height:22px}.feature-card h3{margin:1px 0 7px;font-size:16px;letter-spacing:-.035em}.feature-card p{margin:0;color:#777a89;font-size:12px;line-height:1.75}.feature-index{font:9px var(--mono);color:#9699a7;margin-top:10px}
+.story-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}.story{position:relative;min-height:440px;overflow:hidden;border-radius:10px;background:#141622;color:white;isolation:isolate}.story:before{content:"";position:absolute;inset:0;z-index:-2;background:radial-gradient(ellipse at 65% 25%,#656fe077,transparent 45%),linear-gradient(145deg,#262943,#0b0c14 75%)}.story:nth-child(2):before{background:radial-gradient(ellipse at 20% 80%,#525bd866,transparent 48%),linear-gradient(145deg,#1c2030,#080910 75%)}.story:after{content:"";position:absolute;z-index:-1;inset:0;background:linear-gradient(0deg,#080910 0%,transparent 75%)}.story-top{display:flex;justify-content:space-between;padding:25px;color:#c2c5d5;font:10px var(--mono);letter-spacing:.08em}.story-graphic{position:absolute;inset:80px 25px 100px;display:grid;place-items:center}.radar{width:245px;height:245px;border-radius:50%;border:1px solid #a6abff55;position:relative;display:grid;place-items:center;box-shadow:0 0 80px #6871df22}.radar:before,.radar:after{content:"";position:absolute;border:1px solid #a6abff35;border-radius:50%;inset:28px}.radar:after{inset:62px}.radar-core{width:84px;height:84px;border-radius:26px;background:linear-gradient(145deg,#9399ff,#535dcb);display:grid;place-items:center;box-shadow:0 0 60px #747ded88;transform:rotate(-12deg)}.radar-core img{width:50px;height:50px;object-fit:contain}.radar-sweep{position:absolute;inset:0;border-radius:50%;background:conic-gradient(from 0deg,transparent 0 78%,#9da3ff45 95%,transparent);animation:spin 5s linear infinite}.orbit-label{position:absolute;padding:7px 10px;border:1px solid #ffffff2a;border-radius:5px;background:#10121dcf;font:9px var(--mono);color:#dfe1ff}.orbit-label.l1{top:8%;left:-8%}.orbit-label.l2{right:-12%;top:36%}.orbit-label.l3{bottom:7%;left:4%}.story-bottom{position:absolute;left:25px;right:25px;bottom:25px;display:flex;justify-content:space-between;align-items:end;gap:15px}.story-bottom h3{font-size:25px;letter-spacing:-.06em;margin:0 0 5px}.story-bottom p{font-size:11px;color:#aeb1c0;margin:0}.round-arrow{width:40px;height:40px;border:1px solid #ffffff55;border-radius:50%;display:grid;place-items:center;flex:none}.round-arrow svg{width:16px}
+.split-panel{display:grid;grid-template-columns:1fr 1fr;gap:55px;align-items:center}.terminal{border:1px solid #ffffff22;border-radius:11px;background:#11131d;box-shadow:0 30px 80px #0004;overflow:hidden}.terminal-head{display:flex;align-items:center;gap:7px;padding:14px 16px;border-bottom:1px solid #ffffff15;color:#898d9e;font:9px var(--mono)}.traffic-dot{width:7px;height:7px;border-radius:50%;background:#777fe8}.terminal-body{padding:23px;font:11px/2 var(--mono);color:#c4c6d2}.terminal-body .dim{color:#74798d}.terminal-body .purple{color:#a5aaff}.terminal-body .green{color:#76d7a7}.terminal-body .red{color:#e88c9a}.terminal-line{display:flex;justify-content:space-between;gap:10px;border-bottom:1px solid #ffffff0d;padding:6px 0}.terminal-foot{padding:13px 18px;border-top:1px solid #ffffff15;color:#8d91a1;font:9px var(--mono);display:flex;justify-content:space-between}
+.mode-demo{margin-top:27px;padding:5px;display:inline-flex;gap:4px;background:#e7e8f0;border-radius:8px}.mode-demo button{border:0;border-radius:6px;padding:9px 13px;background:transparent;color:#65697a;font-size:11px;font-weight:700;cursor:pointer}.mode-demo button[aria-pressed=true]{background:#fff;color:#33376e;box-shadow:0 2px 8px #0001}.mode-caption{margin-top:13px;color:#777b8b;font-size:11px;min-height:34px}
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:#ffffff20;border:1px solid #ffffff20;margin-top:50px}.step{padding:29px 25px;background:var(--black)}.step .n{font:10px var(--mono);color:#9ca2ff}.step h3{font-size:18px;letter-spacing:-.04em;margin:35px 0 10px}.step p{font-size:12px;line-height:1.8;color:#9fa2b1;margin:0}
+.truth-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:13px;margin-top:42px}.truth{padding:25px;border:1px solid #ffffff20;border-radius:9px;background:#ffffff06}.truth small{font:9px var(--mono);color:#a1a6ff;letter-spacing:.1em}.truth h3{font-size:17px;margin:17px 0 8px}.truth p{font-size:12px;line-height:1.8;color:#a3a6b5;margin:0}
+.privacy-row{display:grid;grid-template-columns:.7fr 1.3fr;gap:60px;align-items:start}.zero-card{background:white;border:1px solid #e0e1e8;padding:30px;border-radius:10px}.zero-card strong{font-size:74px;line-height:1;letter-spacing:-.1em;color:var(--violet)}.zero-card h3{font-size:17px;margin:15px 0 7px}.zero-card p{font-size:12px;color:#777b8b;line-height:1.75;margin:0}.privacy-list{border-top:1px solid #dcdde5}.privacy-item{display:grid;grid-template-columns:1fr 1.4fr;gap:20px;padding:19px 0;border-bottom:1px solid #dcdde5}.privacy-item b{font-size:12px}.privacy-item span{font-size:11px;line-height:1.7;color:#737787}
+.install-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:42px}.install-card{background:white;border:1px solid #e0e1e8;padding:22px;border-radius:9px;transition:transform .3s,box-shadow .3s}.install-card:hover{transform:translateY(-6px);box-shadow:0 18px 35px #17182c12}.install-card small{font:10px var(--mono);color:var(--violet)}.install-card h3{font-size:15px;margin:22px 0 8px}.install-card p{font-size:11px;line-height:1.75;color:#777b8b;margin:0}
+.faq{max-width:850px;margin:45px auto 0;border-top:1px solid #d9dae3}.faq details{border-bottom:1px solid #d9dae3}.faq summary{list-style:none;cursor:pointer;padding:21px 42px 21px 0;position:relative;font-size:14px;font-weight:700;letter-spacing:-.02em}.faq summary::-webkit-details-marker{display:none}.faq summary:after{content:"+";position:absolute;right:5px;top:14px;color:var(--violet);font-size:25px;font-weight:400;transition:transform .25s}.faq details[open] summary:after{content:"−";transform:rotate(180deg)}.faq details p{max-width:740px;margin:-3px 35px 21px 0;font-size:12px;line-height:1.8;color:#747888}
+.cta{position:relative;overflow:hidden;padding:110px 0;background:var(--black);color:white;text-align:center}.cta:before{content:"";position:absolute;inset:-40% 15% auto;height:520px;background:radial-gradient(ellipse,#6a72e633,transparent 68%);pointer-events:none}.cta-inner{position:relative;max-width:780px;margin:auto}.cta h2{font-size:clamp(46px,6.7vw,82px);max-width:750px;margin:18px auto}.cta p{max-width:530px;margin:0 auto 27px;color:#aeb1c0;font-size:14px;line-height:1.8}.cta-actions{display:flex;justify-content:center;gap:10px;flex-wrap:wrap}
+footer{background:#06070c;color:#a3a6b4;padding:35px 0 25px}.footer-main{display:flex;align-items:center;justify-content:space-between;gap:20px;flex-wrap:wrap}.footer-brand{display:flex;align-items:center;gap:10px;color:white;text-decoration:none;font-weight:750}.footer-brand img{width:27px}.footer-links{display:flex;gap:20px;flex-wrap:wrap}.footer-links a{font-size:11px;text-decoration:none;color:#9da0af}.footer-links a:hover{color:white}.footer-bottom{border-top:1px solid #ffffff17;margin-top:25px;padding-top:18px;display:flex;justify-content:space-between;gap:15px;flex-wrap:wrap;color:#696d7d;font:9px var(--mono)}
+.reveal{opacity:0;transform:translateY(34px);transition:opacity .85s cubic-bezier(.2,.7,.2,1),transform .85s cubic-bezier(.2,.7,.2,1)}.reveal.visible{opacity:1;transform:translateY(0)}.reveal-left{opacity:0;transform:translateX(-35px);transition:opacity .85s,transform .85s}.reveal-left.visible{opacity:1;transform:translateX(0)}.reveal-right{opacity:0;transform:translateX(35px);transition:opacity .85s,transform .85s}.reveal-right.visible{opacity:1;transform:translateX(0)}.delay1{transition-delay:.12s}.delay2{transition-delay:.23s}.delay3{transition-delay:.34s}
+.contact-float{position:fixed;z-index:60;right:22px;bottom:22px;display:flex;align-items:center;gap:10px;padding:10px 15px 10px 10px;border:1px solid #ffffff24;border-radius:50px;background:#11121deF;color:white;text-decoration:none;box-shadow:0 10px 35px #0004;transition:transform .25s,background .25s}.contact-float:hover{transform:translateY(-4px);background:#25283c}.contact-icon{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:var(--violet)}.contact-icon svg{width:17px}.contact-float b{font-size:11px}.contact-float small{display:block;color:#a7aaba;font-size:9px}
+@keyframes rise{from{opacity:0;transform:translateY(22px)}to{opacity:1;transform:translateY(0)}}@keyframes wordIn{from{opacity:0;transform:translateY(110%);filter:blur(9px)}to{opacity:1;transform:translateY(0);filter:blur(0)}}@keyframes pulse{70%{box-shadow:0 0 0 9px #73d7a600}100%{box-shadow:0 0 0 0 #73d7a600}}@keyframes glow{to{transform:translate(-70px,50px) scale(1.15);opacity:.7}}@keyframes spin{to{transform:rotate(360deg)}}@keyframes float{0%,100%{translate:0 0}50%{translate:0 -13px}}@keyframes shieldPulse{50%{box-shadow:0 0 0 16px #777fe800,0 12px 45px #626bd777}}@keyframes marquee{to{transform:translateX(-50%)}}
+@media(max-width:900px){.hero-grid{grid-template-columns:1fr .8fr;gap:8px}.visual{min-height:420px;transform:scale(.9)}.feature-layout{gap:35px}.install-grid{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:700px){.wrap{width:calc(100% - 36px)}.nav{height:64px;gap:10px}.brand{font-size:15px}.brand img{width:27px}.brand small{display:none}.navlinks{display:none;position:absolute;top:64px;left:0;right:0;padding:10px 20px 20px;background:#0b0c14;border-bottom:1px solid #ffffff22;flex-direction:column;align-items:stretch;gap:0}.navlinks.open{display:flex}.navlinks a{padding:13px 4px;border-bottom:1px solid #ffffff12}.navright{margin-left:auto}.navright .btn{min-height:39px;padding:0 12px;font-size:10px}.menu{display:flex}.hero{min-height:0;padding:72px 0 40px}.hero-grid{grid-template-columns:1fr;gap:5px}.hero h1{font-size:clamp(57px,13vw,82px);margin:25px 0 19px}.hero-copy{font-size:14px;max-width:480px}.hero-actions{margin-top:23px}.hero-meta{gap:12px;font-size:9px}.visual{min-height:410px;margin:3px -15px 0;transform:none}.orbit{width:350px;height:350px}.app-card{width:260px;transform:none;animation:float 6s ease-in-out infinite}.app-screen{padding:14px}.screen-brand{margin:16px 0 12px}.shield{width:76px;height:76px}.shield svg{width:34px}.screen-status{padding:12px}.screen-metric{padding:9px}.screen-metric b{font-size:16px}.tag-a{right:1px;top:42px}.tag-b{left:0;bottom:42px}.float-tag{padding:9px 11px}.marquee-head{padding-top:16px;font-size:9px}.marquee-item{font-size:13px;padding:13px 20px 20px}.section{padding:78px 0}.section-intro.center{margin-bottom:38px}h2{font-size:clamp(40px,10vw,57px)}.lead{font-size:13px}.feature-layout{grid-template-columns:1fr;gap:30px}.feature-sticky{position:static}.feature-stack{gap:10px}.feature-card{padding:19px;grid-template-columns:45px 1fr;gap:13px}.feature-icon{width:42px;height:42px}.story-grid{grid-template-columns:1fr}.story{min-height:390px}.story-graphic{inset:68px 20px 90px}.split-panel,.privacy-row{grid-template-columns:1fr;gap:30px}.steps{grid-template-columns:1fr;margin-top:35px}.step{padding:22px}.step h3{margin:20px 0 7px}.truth-grid{grid-template-columns:1fr}.truth{padding:21px}.privacy-item{grid-template-columns:.9fr 1.1fr;gap:12px}.install-grid{grid-template-columns:1fr 1fr;gap:9px}.install-card{padding:17px}.install-card h3{margin:16px 0 6px}.cta{padding:78px 0}.cta h2{font-size:clamp(47px,11vw,65px)}.footer-main{align-items:flex-start;flex-direction:column}.footer-links{gap:13px 18px}.contact-float{right:12px;bottom:12px}.ink-edge{height:60px}}
+@media(max-width:390px){.wrap{width:calc(100% - 28px)}.navright .btn{display:none}.hero h1{font-size:55px}.hero-actions .btn{padding:0 13px;font-size:11px}.visual{min-height:365px}.app-card{width:235px}.orbit{width:310px;height:310px}.tag-a{top:25px}.tag-b{bottom:20px}.install-grid{grid-template-columns:1fr}.privacy-item{grid-template-columns:1fr;gap:5px}.footer-links{gap:12px}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important;transition-duration:.01ms!important}.reveal,.reveal-left,.reveal-right{opacity:1;transform:none}}
 </style>
 </head>
 <body>
-<a class="skip" href="#main">Skip to content</a>
-<header class="site-header">
- <div class="wrap nav">
-  <a class="brand" href="#top" aria-label="VantaDNS home"><img src="assets/mark-white-192.png" alt="">VantaDNS <span>/ privacy firewall</span></a>
-  <nav class="nav-links" id="navLinks" aria-label="Primary navigation">
-   <a href="#how">How it works</a><a href="#features">Features</a><a href="#privacy">Privacy</a><a href="#install">Install</a><a href="#faq">FAQ</a><a href="https://github.com/vincenzo-afk/VantaDNS">GitHub</a>
-  </nav>
-  <div class="nav-actions">
-   <a class="btn btn-primary" href="#install">Get VantaDNS <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
-   <button class="menu-toggle" id="menuToggle" type="button" aria-label="Open navigation" aria-expanded="false" aria-controls="navLinks"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
-  </div>
- </div>
-</header>
+<div class="progress" id="progress"></div><a class="skip" href="#main">Skip to content</a>
+<header id="header"><div class="wrap nav">
+<a class="brand" href="#top"><img src="assets/mark-white-192.png" alt="">VantaDNS <small>PRIVACY, BY DESIGN</small></a>
+<nav class="navlinks" id="navlinks" aria-label="Main navigation"><a href="#signal">The signal</a><a href="#features">Protection</a><a href="#how">How it works</a><a href="#privacy">Privacy</a><a href="#faq">FAQ</a><a href="https://github.com/vincenzo-afk/VantaDNS">GitHub ↗</a></nav>
+<div class="navright"><a class="btn primary" href="https://github.com/vincenzo-afk/VantaDNS/releases/latest">Get the app <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a><button class="menu" id="menu" aria-label="Open menu" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button></div>
+</div></header>
 <main id="main">
-<section class="hero" id="top">
- <div class="wrap hero-grid">
-  <div>
-   <div class="eyebrow"><span class="dot"></span> FREE · OPEN SOURCE · ANDROID 8.0+</div>
-   <h1>Your phone.<br>Your privacy.<br><span class="accent">Your rules.</span></h1>
-   <p class="hero-copy">VantaDNS blocks ads, trackers and known threats at the DNS layer. Filtering happens on your device, before allowed lookups leave over encrypted DNS. No root. No account. No VantaDNS servers.</p>
-   <div class="hero-actions">
-    <a class="btn btn-primary" id="downloadButton" href="https://github.com/vincenzo-afk/VantaDNS/releases/latest">Download for Android <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12m-5-5 5 5 5-5M5 19h14"/></svg></a>
-    <a class="btn btn-ghost" href="https://github.com/vincenzo-afk/VantaDNS">Explore the source <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 17 17 7M7 7h10v10"/></svg></a>
-   </div>
-   <div class="hero-meta"><span><i></i> No root required</span><span><i></i> No telemetry</span><span><i></i> On-device filtering</span></div>
-  </div>
-  <div class="device-wrap" aria-label="Illustration of the VantaDNS Android app">
-   <div class="device-glow"></div>
-   <div class="device">
-    <div class="device-screen">
-     <div class="device-top"><span>9:41</span><span>● ● ● ▰</span></div>
-     <div class="device-brand"><img src="assets/mark-black-512.png" alt=""> VantaDNS</div>
-     <div class="device-status">
-      <div class="power-orb"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 2v10m6.36-6.36a9 9 0 1 1-12.72 0"/></svg></div>
-      <strong>Protection active</strong><small>Filtering DNS on this device</small>
-     </div>
-     <div class="device-stats"><div class="device-stat"><b>LOCAL</b><span>Filtering location</span></div><div class="device-stat"><b>ON</b><span>Protection state</span></div></div>
-     <div class="device-feed"><div class="device-feed-title">Recent activity</div><div class="feed-row"><span>ads.example.net</span><b>BLOCKED</b></div><div class="feed-row"><span>tracker.sample.org</span><b>BLOCKED</b></div><div class="feed-row"><span>api.example.com</span><span>ALLOWED</span></div></div>
-    </div>
-   </div>
-   <div class="float-chip one"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3 4.5 6v5.5c0 4.7 3.2 7.8 7.5 9.5 4.3-1.7 7.5-4.8 7.5-9.5V6L12 3Z"/><path d="m9 12 2 2 4-4"/></svg><div><strong>Filtered locally</strong><small>Your traffic stays yours</small></div></div>
-   <div class="float-chip two"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><div><strong>Encrypted DNS</strong><small>No plaintext fallback</small></div></div>
-  </div>
- </div>
-</section>
-<div class="trust-strip"><div class="wrap trust-inner"><div class="trust-label">Built around your control</div><div class="trust-items"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m5 12 4 4L19 6"/></svg> Open source · MIT</span><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m5 12 4 4L19 6"/></svg> No root</span><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m5 12 4 4L19 6"/></svg> No account</span><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m5 12 4 4L19 6"/></svg> No VantaDNS servers</span></div></div></div>
-
-<section class="section section-dark" id="how">
- <div class="wrap">
-  <div class="section-head"><div class="kicker">01 / How it works</div><h2>Protection starts<br>before the connection.</h2><p class="section-lead">VantaDNS runs a local Android VPN tunnel. It checks domain requests on your phone and only sends allowed lookups to the encrypted resolver you choose.</p></div>
-  <div class="steps-grid">
-   <article class="step-card"><div class="step-num">STEP 01</div><div class="step-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="6" y="2.5" width="12" height="19" rx="2"/><path d="M10 18h4"/></svg></div><h3>An app requests a domain</h3><p>The DNS query enters the on-device VpnService tunnel. There is no VantaDNS server receiving your requests.</p></article>
-   <article class="step-card"><div class="step-num">STEP 02</div><div class="step-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 3 4.5 6v5.5c0 4.7 3.2 7.8 7.5 9.5 4.3-1.7 7.5-4.8 7.5-9.5V6L12 3Z"/><path d="m9 12 2 2 4-4"/></svg></div><h3>The local filter decides</h3><p>Blocklists, CNAME uncloaking, protection packs and the bypass guard are checked locally using an efficient 64-bit hash table.</p></article>
-   <article class="step-card"><div class="step-num">STEP 03</div><div class="step-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 12h16M13 5l7 7-7 7"/></svg></div><h3>Blocked or securely resolved</h3><p>Blocked names are answered locally. Allowed names go to Cloudflare, Google or Quad9 over DoH/DoT, without plaintext fallback.</p></article>
-  </div>
- </div>
-</section>
-
-<section class="section" id="features">
- <div class="wrap">
-  <div class="section-head"><div class="kicker">02 / Capabilities</div><h2>More control.<br>Less unwanted traffic.</h2><p class="section-lead">A focused set of protections that run inside the Android app. No remote filtering service or account layer.</p></div>
-  <div class="feature-grid">
-   <article class="feature"><div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M9 18h6"/></svg></div><h3>Local VPN, no root</h3><p>Filters DNS through Android VpnService with zero-wakeup packet polling. Standard mode leaves normal app traffic outside the tunnel.</p></article>
-   <article class="feature"><div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3 4 6v5c0 5 3.5 8 8 10 4.5-2 8-5 8-10V6l-8-3Z"/><path d="m9 12 2 2 4-4"/></svg></div><h3>Encrypted upstream DNS</h3><p>DNS-over-HTTPS and DNS-over-TLS to Cloudflare, Google or Quad9. If encrypted DNS is unreachable, lookups fail instead of leaking.</p></article>
-   <article class="feature"><div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 5h16M4 12h16M4 19h16"/><circle cx="8" cy="5" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="10" cy="19" r="2"/></svg></div><h3>Ad-Strict mode <span class="label">Optional</span></h3><p>Full-tunnel filtering for selected apps: DNS to any server, DNS-informed IP blocking, TLS SNI and plain-HTTP Host checks. Fails closed.</p></article>
-   <article class="feature"><div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3v18M3 12h18"/><circle cx="12" cy="12" r="9"/></svg></div><h3>CNAME & bypass guard</h3><p>Catches first-party tracker aliases and blocks lookups of known DoH/DoT providers. Private DNS bypass is detected and surfaced.</p></article>
-   <article class="feature"><div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 2 4 5v6c0 5 3.5 8 8 11 4.5-3 8-6 8-11V5l-8-3Z"/><path d="m8 12 2.5 2.5L16 9"/></svg></div><h3>Protection packs</h3><p>Fingerprinting, session replay, app and phone-maker telemetry, CNAME-cloaked trackers, collection subdomains and YouTube ad-delivery hosts.</p></article>
-   <article class="feature"><div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 2v20M2 12h20"/><path d="m5 5 14 14M19 5 5 19"/></svg></div><h3>Maximum blocking <span class="label">Default on</span></h3><p>Also blocks the Meta ad graph and YouTube image CDN. Some Instagram posts or YouTube thumbnails may not load; this can be switched off.</p></article>
-   <article class="feature"><div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 8h10M7 12h6M7 16h8"/></svg></div><h3>Mobile ad SDK list</h3><p>Blocks in-app ad networks including AdMob, AppLovin, Unity Ads, ironSource, Vungle, Mintegral, Pangle and InMobi.</p></article>
-   <article class="feature"><div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 13a8 8 0 1 1 16 0"/><path d="M12 13 17 8"/><path d="M4 13v4h4M20 13v4h-4"/></svg></div><h3>Smart battery mode <span class="label">Optional</span></h3><p>Can filter only apps classified as ad-heavy. Eco mode starts on low battery; protection pauses if the phone gets critically hot.</p></article>
-   <article class="feature"><div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3 4 6v5c0 5 3.5 8 8 10 4.5-2 8-5 8-10V6l-8-3Z"/><path d="m9 12 2 2 4-4"/></svg></div><h3>Malicious answer protection</h3><p>Refuses DNS-rebinding answers pointing public names at LAN, shared-address and NAT64 ranges, plus abnormal CNAME chains.</p></article>
-   <article class="feature"><div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></div><h3>Privacy diagnostics</h3><p>Shows TLS version and cipher for VantaDNS DNS connections, third parties it contacts, and Ad-Strict visibility including ECH.</p></article>
-   <article class="feature"><div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 4h16v16H4z"/><path d="m8 9 2 2-2 2m4 0h4"/></svg></div><h3>Anti-profiling <span class="label">Optional</span></h3><p>Decoy queries, DNS leak heuristics and per-app bypass rules. Decoys and prefetch remain off until enabled.</p></article>
-   <article class="feature"><div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 2v4m8-4v4M3 10h18"/></svg></div><h3>Widget, tile & backup</h3><p>Home-screen widget, Quick Settings tile, weekly digest notification, and JSON settings backup and restore.</p></article>
-  </div>
- </div>
-</section>
-
-<section class="section section-dark">
- <div class="wrap split">
-  <div><div class="kicker">03 / Real-time filtering</div><h2>Unwanted domains<br>stop right here.</h2><p class="section-lead">Blocked names are answered on-device. Allowed lookups continue through your selected encrypted DNS provider.</p>
-   <div class="benefit-list">
-    <div class="benefit"><span class="check"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m5 12 4 4L19 6"/></svg></span><div><b>Local decision-making</b><p>Blocklist matching and filtering happen on your phone.</p></div></div>
-    <div class="benefit"><span class="check"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m5 12 4 4L19 6"/></svg></span><div><b>Encrypted resolution</b><p>Allowed names use DoH or DoT. No plaintext fallback.</p></div></div>
-    <div class="benefit"><span class="check"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m5 12 4 4L19 6"/></svg></span><div><b>Clear trade-offs</b><p>DNS filtering has limits; VantaDNS documents them rather than claiming to remove every ad.</p></div></div>
-   </div>
-  </div>
-  <div class="split-panel">
-   <div class="panel-head"><strong>DNS activity · Illustrative</strong><span class="live">LOCAL FILTER</span></div>
-   <div class="domain-row"><span class="domain-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 4h16v16H4zM8 8h8M8 12h5"/></svg></span><div class="domain-info"><b>ads.example.net</b><span>DNS query · app request</span></div><span class="domain-state">BLOCKED</span></div>
-   <div class="domain-row"><span class="domain-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18"/></svg></span><div class="domain-info"><b>tracker.sample.org</b><span>DNS query · app request</span></div><span class="domain-state">BLOCKED</span></div>
-   <div class="domain-row"><span class="domain-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3v18M3 12h18"/></svg></span><div class="domain-info"><b>api.example.com</b><span>DNS query · encrypted upstream</span></div><span class="live">ALLOWED</span></div>
-   <div class="panel-foot"><span>Decisions made on this device</span><b>No central query log</b></div>
-  </div>
- </div>
-</section>
-
-<section class="section section-soft" id="limits">
- <div class="wrap">
-  <div class="section-head"><div class="kicker">04 / Honest limitations</div><h2>Privacy claims need<br>clear boundaries.</h2><p class="section-lead">DNS filtering is powerful, but it is not content filtering. These are the limitations to understand before installing.</p></div>
-  <div class="limits-grid">
-   <article class="limit"><div class="limit-mark">LIMIT 01</div><h3>Same-domain ads remain</h3><p>YouTube video ads and Spotify audio ads in their native apps use the same domains as content. DNS and SNI filtering cannot separate them without breaking playback.</p></article>
-   <article class="limit"><div class="limit-mark">LIMIT 02</div><h3>No HTTPS decryption</h3><p>VantaDNS does not decrypt traffic and installs no certificate. It sees domain names, not page content or URL paths.</p></article>
-   <article class="limit"><div class="limit-mark">LIMIT 03</div><h3>Private DNS must be off</h3><p>Android's Private DNS setting can bypass the local filter. Set it to Off for full coverage; VantaDNS detects and reports the bypass.</p></article>
-  </div>
- </div>
-</section>
-
-<section class="section section-dark" id="sources">
- <div class="wrap">
-  <div class="section-head"><div class="kicker">05 / Blocklist sources</div><h2>Coverage built from<br>known sources.</h2><p class="section-lead">The merged list is de-duplicated and allowlisted content domains are removed. Approximate counts reflect the existing published website data.</p></div>
-  <div class="stats-grid">
-   <div class="stat"><b>~420K</b><span>Blocked domains shipped</span></div><div class="stat"><b>0</b><span>VantaDNS servers</span></div><div class="stat"><b>3</b><span>Encrypted DNS providers</span></div><div class="stat"><b>335+</b><span>Automated checks</span></div>
-  </div>
-  <div style="overflow-x:auto;margin-top:28px"><table class="source-table"><thead><tr><th>Source</th><th>Additional rules</th><th>Focus</th></tr></thead><tbody>
-   <tr><td>Hagezi Pro++</td><td>~240,000</td><td>Ads, tracking, phishing and scams</td></tr>
-   <tr><td>OISD Big</td><td>+154,000 new</td><td>Broad ad and tracker coverage</td></tr>
-   <tr><td>StevenBlack</td><td>+84,000 new</td><td>Ads and malware</td></tr>
-   <tr><td>KADhosts</td><td>+4,000 new</td><td>Fraud, scam and malware</td></tr>
-   <tr><td>Hagezi Pro wildcard</td><td>+2,000 new</td><td>Additional domains not in Pro++</td></tr>
-   <tr><td>AdGuard DNS filter</td><td>Overlap</td><td>DNS-compatible EasyList and EasyPrivacy</td></tr>
-   <tr><td>VantaDNS custom lists</td><td>Custom</td><td>Mobile-app SDKs, YouTube and Spotify</td></tr>
-  </tbody></table></div>
- </div>
-</section>
-
-<section class="section" id="privacy">
- <div class="wrap privacy-layout">
-  <div><div class="kicker">06 / Privacy by architecture</div><h2>What leaves<br>your phone?</h2><p class="section-lead">Filtering, caching, statistics and logs stay on-device. Blocked lookups never leave it. Allowed DNS requests still need a resolver to work.</p>
-   <div class="privacy-note" style="margin-top:25px"><div class="big-zero">0</div><h3>VantaDNS-operated servers</h3><p>No VantaDNS account, query database, telemetry endpoint or cloud filtering service.</p></div>
-  </div>
-  <div><table class="privacy-table"><thead><tr><th>Connection</th><th>When</th><th>Who sees it</th></tr></thead><tbody>
-   <tr><td>Encrypted DNS for allowed lookups</td><td>Always; DNS requires a resolver.</td><td>Your selected provider: Cloudflare, Google or Quad9.</td></tr>
-   <tr><td>Blocklist refresh</td><td>Only when you tap Update now or enable weekly refresh (off by default).</td><td>jsDelivr CDN: your IP, no DNS query data.</td></tr>
-   <tr><td>App update check and download</td><td>On app open (at most every 15 minutes) and about every 12 hours in background.</td><td>GitHub: your IP, no DNS query data.</td></tr>
-   <tr><td>Decoy queries and prefetch</td><td>Only if you enable them (off by default).</td><td>Your chosen resolver.</td></tr>
-  </tbody></table></div>
- </div>
-</section>
-
-<section class="section section-soft" id="install">
- <div class="wrap">
-  <div class="section-head"><div class="kicker">07 / Get started</div><h2>Four steps to<br>a quieter phone.</h2><p class="section-lead">VantaDNS supports Android 8.0 (API 26) and higher. Install the APK and grant the standard Android VPN permission.</p></div>
-  <div class="install-grid">
-   <article class="install-step"><div class="num">01 / DOWNLOAD</div><h3>Get the APK</h3><p>Download the latest release from GitHub. The APK is published with each release.</p></article>
-   <article class="install-step"><div class="num">02 / INSTALL</div><h3>Install and open</h3><p>Allow installs from your browser when Android asks. Open VantaDNS after installation.</p></article>
-   <article class="install-step"><div class="num">03 / ENABLE</div><h3>Turn protection on</h3><p>Tap the power button and grant Android's VPN permission. Set Private DNS to Off.</p></article>
-   <article class="install-step"><div class="num">04 / PROTECT</div><h3>Enable always-on VPN</h3><p>Recommended: Settings → Network → VPN → VantaDNS → Always-on VPN.</p></article>
-  </div>
-  <div class="notice"><b>Updates are required.</b> When a new version is published, the app shows an update banner, an Update required screen and a notification. Updates are SHA-256 verified and must carry the pinned VantaDNS signing certificate. Protection stays on meanwhile.</div>
- </div>
-</section>
-
-<section class="section" id="faq">
- <div class="wrap">
-  <div class="section-head" style="text-align:center;margin-inline:auto"><div class="kicker">08 / FAQ</div><h2>Questions, answered.</h2><p class="section-lead" style="margin-inline:auto">A few things worth knowing before you install.</p></div>
-  <div class="faq-list">
-   <details><summary>Is VantaDNS really free and private?</summary><p>Yes. It is MIT licensed, has no account and no VantaDNS server, and logs nothing to disk or the network. The only outbound connections are the ones described in the privacy section.</p></details>
-   <details><summary>Will it remove YouTube or Spotify ads?</summary><p>Not the ads inside their native apps. Those are served from the same domains as videos and songs, so DNS filtering cannot split them. VantaDNS blocks ad-measurement hosts and ad SDK networks in other apps.</p></details>
-   <details><summary>What does Maximum blocking change?</summary><p>It blocks graph.facebook.com, graph.instagram.com and yt3.ggpht.com, which re-blocks the Meta ad graph and YouTube image CDN. Some Instagram posts or YouTube thumbnails may not load. The YouTube ad pack also blocks s.youtube.com, so watch history may update less reliably. Both can be switched off.</p></details>
-   <details><summary>Why must I install every update?</summary><p>Blocklists ship inside the APK, so updates carry both fixes and new lists. Each update is checked against its SHA-256 and the pinned signing certificate before install.</p></details>
-   <details><summary>Does VantaDNS drain the battery?</summary><p>It uses zero-wakeup packet polling and enters eco mode on low battery. Smart battery mode is optional and off by default. Ad-Strict mode costs more than standard mode.</p></details>
-   <details><summary>Does Android Private DNS work with it?</summary><p>No. A hostname set in Android's Private DNS can bypass the local filter. VantaDNS detects this and shows it on the home screen. Set Private DNS to Off.</p></details>
-  </div>
- </div>
-</section>
-
-<section class="final-cta">
- <div class="wrap cta-inner"><div class="kicker">YOUR DEVICE. YOUR CONTROL.</div><h2>Make privacy the default.</h2><p>Open-source Android protection that runs on your phone. Inspect the code, install the app, and decide what gets through.</p><div class="cta-actions"><a class="btn btn-primary" href="https://github.com/vincenzo-afk/VantaDNS/releases/latest">Download VantaDNS <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12m-5-5 5 5 5-5M5 19h14"/></svg></a><a class="btn btn-ghost" href="https://github.com/vincenzo-afk/VantaDNS">View GitHub</a></div></div>
-</section>
+<section class="hero" id="top"><div class="wrap hero-grid">
+<div><div class="eyebrow"><span class="pulse"></span> OPEN SOURCE ANDROID DNS FIREWALL</div>
+<h1><span class="line"><span>Take back</span></span><span class="line"><span>your <span style="color:inherit">signal.</span></span></span><span class="line"><span>Keep control.</span></span></h1>
+<p class="hero-copy">The internet is noisy by default. VantaDNS filters ads, trackers and known threats on your phone — before unwanted domain requests get out. No root. No account. No VantaDNS server in the middle.</p>
+<div class="hero-actions"><a class="btn primary" href="https://github.com/vincenzo-afk/VantaDNS/releases/latest">Download for Android <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12m-5-5 5 5 5-5M5 19h14"/></svg></a><a class="btn outline" href="#how">See how it works <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m7 10 5 5 5-5"/></svg></a></div>
+<div class="hero-meta"><span>ON-DEVICE FILTERING</span><span>ENCRYPTED DNS</span><span>NO ROOT</span></div></div>
+<div class="visual" aria-label="VantaDNS app interface illustration"><div class="orbit"><i class="orbit-dot"></i></div>
+<div class="app-card"><div class="app-screen"><div class="screen-top"><span>9:41</span><span>● ● ● ▰</span></div><div class="screen-brand"><img src="assets/mark-black-512.png" alt=""> VantaDNS</div><div class="screen-status"><div class="shield"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 2 4.5 5v6c0 5 3.2 8 7.5 11 4.3-3 7.5-6 7.5-11V5L12 2Z"/><path d="m8.5 12 2.2 2.2 4.8-5"/></svg></div><b>Protection active</b><p>DNS filtering on this device</p></div><div class="screen-grid"><div class="screen-metric"><b>LOCAL</b><span>Filter engine</span></div><div class="screen-metric"><b>DoH / DoT</b><span>Encrypted DNS</span></div></div><div class="screen-list"><strong>Live DNS decisions</strong><div class="query"><span>ads.example.net</span><em>BLOCKED</em></div><div class="query"><span>tracker.sample.org</span><em>BLOCKED</em></div><div class="query"><span>api.example.com</span><span class="ok">ALLOWED</span></div></div></div></div>
+<div class="float-tag tag-a"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 3 4.5 6v5.5c0 4.7 3.2 7.8 7.5 9.5 4.3-1.7 7.5-4.8 7.5-9.5V6L12 3Z"/><path d="m9 12 2 2 4-4"/></svg><div><b>Filtered locally</b><small>Your device. Your rules.</small></div></div>
+<div class="float-tag tag-b"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><div><b>Encrypted upstream</b><small>No plaintext fallback</small></div></div>
+</div></div></section>
+<div class="marquee-band"><div class="wrap marquee-head"><span>ONE QUIETER INTERNET</span><span>LESS NOISE. MORE SIGNAL. ↗</span></div><div class="marquee"><div class="marquee-track">
+<div class="marquee-item"><i>✳</i> AD NETWORKS</div><div class="marquee-item"><i>✳</i> TRACKERS</div><div class="marquee-item"><i>✳</i> PHISHING DOMAINS</div><div class="marquee-item"><i>✳</i> MALWARE HOSTS</div><div class="marquee-item"><i>✳</i> CNAME TRACKING</div><div class="marquee-item"><i>✳</i> DNS LEAKS</div><div class="marquee-item"><i>✳</i> AD NETWORKS</div><div class="marquee-item"><i>✳</i> TRACKERS</div><div class="marquee-item"><i>✳</i> PHISHING DOMAINS</div><div class="marquee-item"><i>✳</i> MALWARE HOSTS</div><div class="marquee-item"><i>✳</i> CNAME TRACKING</div><div class="marquee-item"><i>✳</i> DNS LEAKS</div>
+</div></div></div>
+<section class="section white" id="signal"><div class="wrap">
+<div class="section-intro reveal"><div class="kicker">01 / A different default</div><h2>The web should work<br>for you. Not on you.</h2><p class="lead">Every app makes connections you didn't ask for. Ad networks. Analytics. Trackers. VantaDNS puts a local filter between those requests and the wider internet — so you decide what gets through.</p></div>
+<div class="story-grid" style="margin-top:50px">
+<article class="story reveal"><div class="story-top"><span>01 — LOCAL FILTER</span><span>ON DEVICE ↗</span></div><div class="story-graphic"><div class="radar"><div class="radar-sweep"></div><div class="radar-core"><img src="assets/mark-white-192.png" alt=""></div><span class="orbit-label l1">DNS REQUEST</span><span class="orbit-label l2">BLOCKED</span><span class="orbit-label l3">LOCAL RULES</span></div></div><div class="story-bottom"><div><h3>Stop noise at the source.</h3><p>Blocked domains never need to reach a resolver.</p></div><span class="round-arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></span></div></article>
+<article class="story reveal delay1"><div class="story-top"><span>02 — ENCRYPTED DNS</span><span>PRIVATE BY DESIGN ↗</span></div><div class="story-graphic"><div class="radar"><div class="radar-sweep" style="animation-duration:8s"></div><div class="radar-core" style="border-radius:50%;transform:none"><svg viewBox="0 0 24 24" width="42" fill="none" stroke="white" stroke-width="1.5"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></div><span class="orbit-label l1">DNS OVER HTTPS</span><span class="orbit-label l2">TLS</span><span class="orbit-label l3">YOUR RESOLVER</span></div></div><div class="story-bottom"><div><h3>Keep allowed traffic encrypted.</h3><p>Choose Cloudflare, Google or Quad9 for DNS resolution.</p></div><span class="round-arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></span></div></article>
+</div></div></section>
+<div class="ink-edge darkedge"></div>
+<section class="section white" id="features" style="padding-top:35px"><div class="wrap feature-layout">
+<div class="feature-sticky reveal-left"><div class="kicker">02 / What it does</div><h2>Small footprint.<br>Serious control.</h2><p class="lead">A purpose-built Android DNS firewall. Not a remote VPN service, not a browser extension, and not another account to manage.</p><a class="btn darkbtn" style="margin-top:25px" href="https://github.com/vincenzo-afk/VantaDNS">Explore the source code ↗</a></div>
+<div class="feature-stack">
+<article class="feature-card reveal"><div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M10 18h4"/></svg></div><div><h3>Local VPN. No root.</h3><p>Uses Android's VpnService to inspect DNS requests on-device. Standard mode filters DNS without routing all normal app traffic through a remote VPN.</p><div class="feature-index">01 / ANDROID VPN SERVICE</div></div></article>
+<article class="feature-card reveal delay1"><div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 3 4 6v5c0 5 3.5 8 8 10 4.5-2 8-5 8-10V6l-8-3Z"/><path d="m9 12 2 2 4-4"/></svg></div><div><h3>Encrypted DNS upstream</h3><p>DNS-over-HTTPS and DNS-over-TLS with Cloudflare, Google or Quad9. If encrypted DNS is unreachable, requests fail rather than silently falling back to plaintext.</p><div class="feature-index">02 / DOH + DOT</div></div></article>
+<article class="feature-card reveal"><div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 5h16M4 12h16M4 19h16"/><circle cx="8" cy="5" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="10" cy="19" r="2"/></svg></div><div><h3>Ad-Strict mode</h3><p>Optional full-tunnel filtering for selected apps, with DNS-informed IP blocking, TLS SNI and plain-HTTP Host checks. It uses more resources and can affect compatibility.</p><div class="feature-index">03 / OPTIONAL ADVANCED MODE</div></div></article>
+<article class="feature-card reveal"><div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 3 4 6v5c0 5 3.5 8 8 10 4.5-2 8-5 8-10V6l-8-3Z"/><path d="m8 12 2 2 4-4"/></svg></div><div><h3>Tracker & threat protection</h3><p>Blocklists cover advertising, analytics, fingerprinting, mobile ad SDKs, phishing, malware and known malicious domains.</p><div class="feature-index">04 / CURATED BLOCKLISTS</div></div></article>
+<article class="feature-card reveal"><div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 13a8 8 0 1 1 16 0"/><path d="M12 13 17 8"/><path d="M4 13v4h4M20 13v4h-4"/></svg></div><div><h3>Battery-aware operation</h3><p>Zero-wakeup packet polling in standard mode, optional smart battery mode, and eco behaviour when battery is low.</p><div class="feature-index">05 / EFFICIENCY</div></div></article>
+<article class="feature-card reveal"><div class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 2v4m8-4v4M3 10h18"/></svg></div><div><h3>Built for daily use</h3><p>Quick Settings tile, home-screen widget, weekly digest, diagnostics and JSON settings backup/restore.</p><div class="feature-index">06 / CONTROL & VISIBILITY</div></div></article>
+</div></div></section>
+<div class="ink-edge"></div>
+<section class="section dark" id="how"><div class="wrap">
+<div class="split-panel"><div class="reveal-left"><div class="kicker">03 / Under the hood</div><h2>One request.<br>Two possible paths.</h2><p class="lead">VantaDNS makes the filtering decision locally. Only allowed DNS lookups continue to the encrypted resolver you choose.</p>
+<div class="mode-demo" role="group" aria-label="Choose a filtering mode"><button type="button" data-mode="standard" aria-pressed="true">Standard</button><button type="button" data-mode="strict" aria-pressed="false">Ad-Strict</button></div><p class="mode-caption" id="modeCaption" aria-live="polite">Standard mode filters DNS locally while normal app traffic follows Android's usual network route.</p></div>
+<div class="terminal reveal-right"><div class="terminal-head"><i class="traffic-dot"></i><span>VANTADNS / DNS DECISION TRACE</span></div><div class="terminal-body" id="terminalBody"><div class="dim"># request received by local tunnel</div><div><span class="purple">query</span> ads.example.net</div><div class="terminal-line"><span>blocklist.match</span><span class="red">MATCH</span></div><div class="terminal-line"><span>decision</span><span class="red">BLOCK LOCALLY</span></div><br><div><span class="purple">query</span> api.example.com</div><div class="terminal-line"><span>blocklist.match</span><span class="green">NO MATCH</span></div><div class="terminal-line"><span>upstream</span><span class="green">ENCRYPTED DNS</span></div><div class="dim"># no plaintext fallback</div></div><div class="terminal-foot"><span>LOCAL FILTER ENGINE</span><span>● READY</span></div></div></div>
+<div class="steps"><article class="step reveal"><span class="n">STEP 01 / INTERCEPT</span><h3>A domain is requested.</h3><p>An app asks Android to resolve a hostname. The local VPN tunnel receives the DNS request.</p></article><article class="step reveal delay1"><span class="n">STEP 02 / INSPECT</span><h3>Rules run on-device.</h3><p>Blocklists and local protections decide whether the requested domain should be allowed.</p></article><article class="step reveal delay2"><span class="n">STEP 03 / RESPOND</span><h3>Block or resolve securely.</h3><p>Blocked names are answered locally. Allowed names go to your selected encrypted DNS provider.</p></article></div>
+</div></section>
+<section class="section white"><div class="wrap"><div class="section-intro reveal"><div class="kicker">04 / No magic claims</div><h2>Privacy deserves<br>honest boundaries.</h2><p class="lead">DNS filtering is effective at the domain layer. It cannot see inside encrypted HTTPS pages or reliably remove ads served from the same domains as content.</p></div>
+<div class="truth-grid" style="color:var(--ink)"><article class="truth reveal"><small>LIMIT 01</small><h3>Same-domain ads can remain.</h3><p>YouTube video ads and Spotify audio ads may share domains with content. DNS filtering cannot separate them without breaking playback.</p></article><article class="truth reveal delay1"><small>LIMIT 02</small><h3>No HTTPS decryption.</h3><p>VantaDNS does not install a root certificate or decrypt page content. It filters domain lookups, not URLs or page elements.</p></article><article class="truth reveal delay2"><small>LIMIT 03</small><h3>Private DNS can bypass it.</h3><p>Android Private DNS can route around the local filter. Set it to Off for full coverage; VantaDNS detects and reports the bypass.</p></article></div></div></section>
+<div class="ink-edge darkedge"></div>
+<section class="section dark" id="privacy" style="padding-top:35px"><div class="wrap privacy-row"><div class="reveal-left"><div class="kicker">05 / Privacy model</div><h2>Your queries<br>aren't our product.</h2><p class="lead">VantaDNS does not operate a DNS resolver or central filtering server. But DNS requests that are allowed still have to reach the resolver you choose.</p><div class="zero-card" style="margin-top:28px"><strong>0</strong><h3>VantaDNS-operated servers</h3><p>No VantaDNS account, central query database or cloud filtering service.</p></div></div>
+<div class="privacy-list reveal-right"><div class="privacy-item"><b>Blocked DNS lookups</b><span>Answered locally. They do not need to be sent to your upstream resolver.</span></div><div class="privacy-item"><b>Allowed DNS lookups</b><span>Sent to the selected provider (Cloudflare, Google or Quad9) using DoH or DoT.</span></div><div class="privacy-item"><b>Blocklist updates</b><span>Fetched from the configured CDN when manually refreshed or when optional scheduled refresh is enabled.</span></div><div class="privacy-item"><b>App updates</b><span>Release metadata and APK downloads are served through GitHub.</span></div><div class="privacy-item"><b>Optional decoys</b><span>Decoy queries and prefetch are disabled by default. If enabled, those requests reach your selected resolver.</span></div></div></div></section>
+<section class="section soft" id="install"><div class="wrap"><div class="section-intro reveal"><div class="kicker">06 / Get started</div><h2>Four steps.<br>Back in control.</h2><p class="lead">VantaDNS supports Android 8.0 (API 26) and higher. Installation uses the standard Android APK and VPN permission flow.</p></div>
+<div class="install-grid"><article class="install-card reveal"><small>01 / DOWNLOAD</small><h3>Get the APK.</h3><p>Download the latest release from the official GitHub repository.</p></article><article class="install-card reveal delay1"><small>02 / INSTALL</small><h3>Install VantaDNS.</h3><p>Allow the APK installation when Android asks, then open the app.</p></article><article class="install-card reveal delay2"><small>03 / ENABLE</small><h3>Start protection.</h3><p>Tap the power control and grant Android's VPN permission.</p></article><article class="install-card reveal delay3"><small>04 / VERIFY</small><h3>Check your settings.</h3><p>Set Android Private DNS to Off so it cannot bypass local filtering.</p></article></div>
+<p class="lead" style="font-size:11px;margin-top:20px">For best coverage, enable Android's Always-on VPN option for VantaDNS. Review the in-app guidance before changing advanced filtering modes.</p></div></section>
+<section class="section white" id="faq"><div class="wrap"><div class="section-intro center reveal"><div class="kicker">07 / Good questions</div><h2>Before you switch it on.</h2><p class="lead">Clear answers about what VantaDNS does, what it doesn't, and how it handles your traffic.</p></div>
+<div class="faq">
+<details><summary>Is VantaDNS a traditional VPN?</summary><p>No. It uses Android's local VpnService interface to filter DNS requests on the device. Standard mode does not route all of your internet traffic through a VantaDNS server.</p></details>
+<details><summary>Will it block every ad?</summary><p>No DNS blocker can reliably remove every ad. Ads served from the same domains as the content, including many in-stream video and audio ads, cannot be separated at the DNS layer.</p></details>
+<details><summary>Does it collect my DNS history?</summary><p>VantaDNS is designed to make filtering decisions locally and does not operate a central DNS logging service. Allowed DNS queries are still visible to the upstream resolver you select.</p></details>
+<details><summary>Why should Android Private DNS be turned off?</summary><p>Android's system-level Private DNS can send DNS requests around the local VPN filter. Turn it Off to allow VantaDNS to process DNS requests and use its own encrypted upstream connection.</p></details>
+<details><summary>What is Ad-Strict mode?</summary><p>It is an optional, more aggressive mode that can inspect additional connection metadata for selected apps. It may use more battery and can break some app connections; standard mode is the simpler starting point.</p></details>
+<details><summary>Where can I inspect the source?</summary><p>The source code, release history, issue tracker and project documentation are available in the public VantaDNS GitHub repository.</p></details>
+</div></div></section>
+<section class="cta"><div class="wrap cta-inner reveal"><div class="kicker">THE NEXT REQUEST IS YOURS</div><h2>Less noise.<br><span style="color:var(--violet2)">More signal.</span></h2><p>Take control of the DNS requests leaving your phone. Open-source protection, filtered locally, with no VantaDNS account or server.</p><div class="cta-actions"><a class="btn primary" href="https://github.com/vincenzo-afk/VantaDNS/releases/latest">Get VantaDNS <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a><a class="btn outline" href="https://github.com/vincenzo-afk/VantaDNS">Explore GitHub ↗</a></div></div></section>
 </main>
-<footer class="footer">
- <div class="wrap">
-  <div class="footer-main"><a class="footer-brand" href="#top"><img src="assets/mark-white-192.png" alt="">VantaDNS</a><nav class="footer-links" aria-label="Footer"><a href="https://github.com/vincenzo-afk/VantaDNS">GitHub</a><a href="https://github.com/vincenzo-afk/VantaDNS/releases">Releases</a><a href="https://github.com/vincenzo-afk/VantaDNS/blob/main/PRIVACY.md">Privacy</a><a href="https://github.com/vincenzo-afk/VantaDNS/blob/main/SECURITY.md">Security</a><a href="https://github.com/vincenzo-afk/VantaDNS/issues">Report a bug</a></nav></div>
-  <div class="footer-bottom"><span>© 2026 vincenzo-afk · MIT License</span><span>Built for privacy. Not surveillance.</span></div>
- </div>
-</footer>
+<footer><div class="wrap"><div class="footer-main"><a class="footer-brand" href="#top"><img src="assets/mark-white-192.png" alt="">VantaDNS</a><nav class="footer-links" aria-label="Footer links"><a href="https://github.com/vincenzo-afk/VantaDNS">GitHub</a><a href="https://github.com/vincenzo-afk/VantaDNS/releases">Releases</a><a href="https://github.com/vincenzo-afk/VantaDNS/blob/main/PRIVACY.md">Privacy</a><a href="https://github.com/vincenzo-afk/VantaDNS/blob/main/SECURITY.md">Security</a><a href="https://github.com/vincenzo-afk/VantaDNS/issues">Report an issue</a></nav></div><div class="footer-bottom"><span>© 2026 VantaDNS · Open source</span><span>BUILT FOR PRIVACY. NOT SURVEILLANCE.</span></div></div></footer>
+<a class="contact-float" href="https://github.com/vincenzo-afk/VantaDNS/discussions" target="_blank" rel="noopener"><span class="contact-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H5l-1-4.5A7.5 7.5 0 1 1 20 11.5Z"/><path d="M8 11h8M8 14h5"/></svg></span><span><b>Talk to the project</b><small>GitHub discussions ↗</small></span></a>
 <script>
 (function(){
- const toggle=document.getElementById('menuToggle');
- const links=document.getElementById('navLinks');
- if(toggle&&links){
-  toggle.addEventListener('click',function(){
-   const open=links.classList.toggle('open');
-   toggle.setAttribute('aria-expanded',String(open));
-   toggle.setAttribute('aria-label',open?'Close navigation':'Open navigation');
-  });
-  links.querySelectorAll('a').forEach(function(link){link.addEventListener('click',function(){links.classList.remove('open');toggle.setAttribute('aria-expanded','false');toggle.setAttribute('aria-label','Open navigation');});});
- }
- const button=document.getElementById('downloadButton');
- fetch('https://api.github.com/repos/vincenzo-afk/VantaDNS/releases/latest',{headers:{Accept:'application/vnd.github+json'}})
-  .then(function(response){if(!response.ok)throw new Error('Release lookup unavailable');return response.json();})
-  .then(function(release){const apk=(release.assets||[]).find(function(asset){return asset.name.toLowerCase().endsWith('.apk');});if(apk&&button){button.href=apk.browser_download_url;button.setAttribute('aria-label','Download '+apk.name+' for Android');}})
-  .catch(function(){/* The stable Releases link remains available as a fallback. */});
+ const $=s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
+ const header=$('#header'),progress=$('#progress'),menu=$('#menu'),nav=$('#navlinks');
+ let ticking=false;
+ function scrollUI(){const y=window.scrollY,max=document.documentElement.scrollHeight-window.innerHeight;progress.style.width=(max>0?y/max*100:0)+'%';header.classList.toggle('scrolled',y>12);ticking=false}
+ window.addEventListener('scroll',()=>{if(!ticking){requestAnimationFrame(scrollUI);ticking=true}},{passive:true});scrollUI();
+ menu.addEventListener('click',()=>{const open=nav.classList.toggle('open');menu.setAttribute('aria-expanded',String(open));menu.setAttribute('aria-label',open?'Close menu':'Open menu')});
+ nav.querySelectorAll('a').forEach(a=>a.addEventListener('click',()=>{nav.classList.remove('open');menu.setAttribute('aria-expanded','false')}));
+ const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+ if('IntersectionObserver'in window&&!reduced){const io=new IntersectionObserver(entries=>entries.forEach(e=>{if(e.isIntersecting){e.target.classList.add('visible');io.unobserve(e.target)}}),{threshold:.12,rootMargin:'0px 0px -35px 0px'});$$('.reveal,.reveal-left,.reveal-right').forEach(el=>io.observe(el))}else{$$('.reveal,.reveal-left,.reveal-right').forEach(el=>el.classList.add('visible'))}
+ const sections=$$('main section[id]'),links=nav.querySelectorAll('a[href^="#"]');
+ if('IntersectionObserver'in window){const active=new IntersectionObserver(entries=>entries.forEach(e=>{if(e.isIntersecting){links.forEach(a=>a.classList.toggle('active',a.getAttribute('href')==='#'+e.target.id))}}),{rootMargin:'-35% 0px -55% 0px'});sections.forEach(s=>active.observe(s))}
+ const modeButtons=$$('[data-mode]'),caption=$('#modeCaption'),terminal=$('#terminalBody');
+ const traces={
+ standard:{caption:'Standard mode filters DNS locally while normal app traffic follows Android\'s usual network route.',html:'<div class="dim"># standard / DNS-only filtering</div><div><span class="purple">query</span> ads.example.net</div><div class="terminal-line"><span>blocklist.match</span><span class="red">MATCH</span></div><div class="terminal-line"><span>decision</span><span class="red">BLOCK LOCALLY</span></div><br><div><span class="purple">query</span> api.example.com</div><div class="terminal-line"><span>blocklist.match</span><span class="green">NO MATCH</span></div><div class="terminal-line"><span>upstream</span><span class="green">ENCRYPTED DNS</span></div><div class="dim"># normal app traffic stays outside the tunnel</div>'},
+ strict:{caption:'Ad-Strict adds full-tunnel inspection for selected apps, including DNS-informed IP, TLS SNI and HTTP Host checks. It can affect compatibility and battery.',html:'<div class="dim"># ad-strict / selected apps</div><div><span class="purple">connect</span> 203.0.113.42:443</div><div class="terminal-line"><span>dns.association</span><span class="green">KNOWN DOMAIN</span></div><div class="terminal-line"><span>tls.sni</span><span class="red">BLOCK MATCH</span></div><div class="terminal-line"><span>decision</span><span class="red">DROP CONNECTION</span></div><br><div class="dim"># broader inspection / higher overhead</div>'}
+ };
+ modeButtons.forEach(b=>b.addEventListener('click',()=>{modeButtons.forEach(x=>x.setAttribute('aria-pressed',String(x===b)));const t=traces[b.dataset.mode];caption.textContent=t.caption;terminal.innerHTML=t.html}));
+ $$('.faq details').forEach(d=>d.addEventListener('toggle',()=>{if(d.open)$$('.faq details').forEach(other=>{if(other!==d)other.open=false})}));
 })();
 </script>
-</body>
-</html>
+</body></html>
